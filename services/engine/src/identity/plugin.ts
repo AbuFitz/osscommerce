@@ -2,6 +2,7 @@ import { APP_INTERCEPTOR } from '@nestjs/core';
 import { CallHandler, ExecutionContext, Inject, Injectable, Logger, NestInterceptor } from '@nestjs/common';
 import { GqlExecutionContext } from '@nestjs/graphql';
 import { ForbiddenError, NativeAuthenticationMethod, PluginCommonModule, RequestContext, TransactionalConnection, User, UserInputError, VendurePlugin, internal_getRequestContext } from '@vendure/core';
+import { setIdentityActive } from './boundary.ts';
 import { foreignTags, hasChannelTag, scopeEmail, stripAllTags, unscopeEmail } from './scope.ts';
 
 /**
@@ -75,5 +76,5 @@ export const unscopeResponsePlugin = { async requestDidStart({ contextValue }: a
 function clean(s: string, code: string) { if (!s.includes('+o')) return s; const out = unscopeEmail(s, code); const stray = foreignTags(out, code); if (stray.length) { log.error(`identity_tag_leak_stripped channel=${code} count=${stray.length}`); return stripAllTags(out); } return out; }
 function walk(v: any, code: string): any { if (typeof v === 'string') return clean(v, code); if (Array.isArray(v)) return v.map(x => walk(x, code)); if (v && typeof v === 'object') { for (const k of Object.keys(v)) v[k] = walk(v[k], code); } return v; }
 
-@VendurePlugin({ imports: [PluginCommonModule], providers: [{ provide: APP_INTERCEPTOR, useClass: ScopedIdentityInterceptor }], configuration: config => { config.apiOptions.apolloServerPlugins = [...(config.apiOptions.apolloServerPlugins ?? []), unscopeResponsePlugin as never]; return config; } })
+@VendurePlugin({ imports: [PluginCommonModule], providers: [{ provide: APP_INTERCEPTOR, useClass: ScopedIdentityInterceptor }], configuration: config => { setIdentityActive(true); config.apiOptions.apolloServerPlugins = [...(config.apiOptions.apolloServerPlugins ?? []), unscopeResponsePlugin as never]; return config; } })
 export class ScopedIdentityPlugin {}
