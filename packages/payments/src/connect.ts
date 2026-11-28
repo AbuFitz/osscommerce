@@ -6,7 +6,7 @@ export const ACCOUNT_MODEL = {
   lossesBy: 'stripe',                     // Stripe is responsible for negative balances; confirm eligibility in writing before launch
   dashboard: 'full',                      // merchants keep their own Stripe Dashboard; immutable per account, so this is a one-way choice
   onboarding: 'embedded',                 // hosted onboarding is the fallback
-  applicationFee: 'per_agreement',        // from the merchant agreement (packages/contracts), never from the browser
+  applicationFee: 'none',                 // OneSimpleSite takes no transaction fee: no application fee is ever set on a payment
 } as const;
 
 /** Components a merchant owner may be granted. Anything else is refused server-side, whatever the browser asks for. */

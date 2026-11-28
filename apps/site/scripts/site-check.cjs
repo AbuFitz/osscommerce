@@ -10,7 +10,7 @@ const PAGES = ['/', '/platform', '/payments', '/custom', '/integrations', '/how-
     for (const u of PAGES) {
       const r = await p.goto(BASE + u); await p.waitForTimeout(250); const t = await p.locator('body').innerText();
       ok(`[${name}] ${u} loads with one h1`, r.status() === 200 && (await p.locator('h1').count()) === 1);
-      ok(`[${name}] ${u} has no outdated prices or plan names`, !/49\.99|£99\b|£699|1,499|Commerce Plus/.test(t));
+      ok(`[${name}] ${u} has no outdated prices or plan names`, !/49\.99|£99\b|£699|1,499|Commerce Plus|0\.5 ?%|platform fee|application fee/i.test(t));
       ok(`[${name}] ${u} does not overflow sideways`, (await p.evaluate(() => document.documentElement.scrollWidth - innerWidth)) <= 0);
       const fonts = await p.evaluate(() => [getComputedStyle(document.querySelector('h1')).fontFamily, getComputedStyle(document.body).fontFamily]);
       ok(`[${name}] ${u} uses Geist`, /Geist/.test(fonts[0]) && /Geist/.test(fonts[1]));

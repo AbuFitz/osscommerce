@@ -45,7 +45,7 @@ export default async function Payments({ searchParams }: { searchParams: Promise
         <ul className="check">{[{ l: 'Customers can pay', ok: p.chargesEnabled }, { l: 'Payouts to your bank', ok: p.payoutsEnabled }, { l: 'Checkout on your website', ok: p.checkoutAllowed }].map(c => <li key={c.l}><span className={`tick ${c.ok ? 'on' : ''}`}>{c.ok && <Check size={12} aria-hidden />}</span><div style={{ fontWeight: 550 }}>{c.l}<span className="sr">{c.ok ? ' — available' : ' — not available'}</span></div></li>)}</ul>
         <p className="muted" style={{ marginBottom: 0, fontSize: 12.5 }}>When checkout is off, existing orders, refunds and your reports stay available.</p></section>
       <section className="w c-6" aria-labelledby="ac"><div className="wh"><h2 id="ac">Account</h2></div>
-        <dl className="kv"><dt>Stripe account</dt><dd className="mono">{p.account ?? 'Not connected'}</dd><dt>Payouts</dt><dd>{p.payoutSchedule ?? 'Not set'}</dd><dt>OSS application fee</dt><dd className="num">{(p.applicationFeeBp / 100).toFixed(2)}% of each captured payment</dd></dl>
+        <dl className="kv"><dt>Stripe account</dt><dd className="mono">{p.account ?? 'Not connected'}</dd><dt>Payouts</dt><dd>{p.payoutSchedule ?? 'Not set'}</dd><dt>Platform fee</dt><dd className="num">None. Only Stripe's own charges apply.</dd></dl>
         <p className="muted" style={{ marginBottom: 0, fontSize: 12.5, marginTop: 14 }}>Customers pay your Stripe account directly. OSS never holds your funds.</p>{p.account && <a className="btn only-m" style={{ marginTop: 14, width: '100%', justifyContent: 'center' }} href="https://dashboard.stripe.com/" target="_blank" rel="noreferrer">Open Stripe dashboard</a>}</section>
     </div></>);
 }

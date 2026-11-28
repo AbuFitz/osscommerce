@@ -1,5 +1,3 @@
-import { feeMinor } from '@oss-commerce/contracts';
-
 /** A merchant-visible financial ledger built from Stripe balance transactions on the connected account. Entries are immutable and keyed by the
  *  provider's transaction id, so re-importing the same page of history can never double count. Amounts are integer minor units; money out is negative. */
 export interface BalanceTxn { id: string; type: string; reporting_category?: string; amount: number; fee: number; fee_details?: { type: string; amount: number }[]; net: number; currency: string; created: number; source?: string; description?: string | null; metadata?: Record<string, string> }
@@ -30,9 +28,9 @@ export class Ledger {
 }
 
 export interface OrderPayment { orderCode: string; paidMinor: number; refundedMinor: number; currency: string }
-export type Discrepancy = { type: 'missing_in_ledger' | 'missing_in_orders' | 'amount_mismatch' | 'refund_mismatch' | 'fee_mismatch'; orderCode: string; expected?: number; actual?: number };
+export type Discrepancy = { type: 'missing_in_ledger' | 'missing_in_orders' | 'amount_mismatch' | 'refund_mismatch' | 'unexpected_application_fee'; orderCode: string; expected?: number; actual?: number };
 /** Compares what the shop believes it was paid with what Stripe actually settled. Run daily and after webhook gaps. A clean run means every order ties out. */
-export function reconcile(orders: OrderPayment[], entries: LedgerEntry[], feeBp: number): Discrepancy[] {
+export function reconcile(orders: OrderPayment[], entries: LedgerEntry[]): Discrepancy[] {
   const out: Discrepancy[] = []; const by = new Map<string, { sale: number; app: number; refund: number }>();
   for (const e of entries) { if (!e.orderCode) continue; const x = by.get(e.orderCode) ?? { sale: 0, app: 0, refund: 0 }; if (e.kind === 'sale') { x.sale += e.gross; x.app += e.applicationFee; } if (e.kind === 'refund') x.refund += -e.gross; by.set(e.orderCode, x); }
   for (const o of orders) {
@@ -40,7 +38,8 @@ export function reconcile(orders: OrderPayment[], entries: LedgerEntry[], feeBp:
     if (!x) { if (o.paidMinor > 0) out.push({ type: 'missing_in_ledger', orderCode: o.orderCode, expected: o.paidMinor }); continue; }
     if (x.sale !== o.paidMinor) out.push({ type: 'amount_mismatch', orderCode: o.orderCode, expected: o.paidMinor, actual: x.sale });
     if (x.refund !== o.refundedMinor) out.push({ type: 'refund_mismatch', orderCode: o.orderCode, expected: o.refundedMinor, actual: x.refund });
-    const expectedFee = feeMinor(o.paidMinor, feeBp); if (x.app !== expectedFee) out.push({ type: 'fee_mismatch', orderCode: o.orderCode, expected: expectedFee, actual: x.app });
+    // OneSimpleSite takes no platform fee, so any application fee on a payment means something other than our own code created it.
+    if (x.app !== 0) out.push({ type: 'unexpected_application_fee', orderCode: o.orderCode, expected: 0, actual: x.app });
   }
   const known = new Set(orders.map(o => o.orderCode)); for (const [code, x] of by) if (!known.has(code) && x.sale > 0) out.push({ type: 'missing_in_orders', orderCode: code, actual: x.sale });
   return out;

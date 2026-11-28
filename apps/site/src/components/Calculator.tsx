@@ -1,8 +1,8 @@
 'use client';
 import { useEffect, useId, useRef, useState } from 'react';
-import { STRIPE_UK_RATE_CARD as CARD, combinedRate, paymentCost, LAUNCH_PLAN, type PaymentCategory } from '@oss-commerce/contracts';
+import { STRIPE_UK_RATE_CARD as CARD, processorRate, paymentCost, type PaymentCategory } from '@oss-commerce/contracts';
 
-const BP = LAUNCH_PLAN.fee.baseBp; const OPTS = CARD.rates.filter(r => r.category !== 'klarna');
+const OPTS = CARD.rates.filter(r => r.category !== 'klarna');
 const gbp = (m: number) => `£${(m / 100).toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 /** Eases toward the target so figures glide instead of jumping. */
 function useTicker(target: number) {
@@ -13,10 +13,10 @@ function useTicker(target: number) {
   }, [target]);
   return v;
 }
-/** Drag an order value, pick how it was paid, read the receipt. Figures come from the same fee model the dashboard uses. */
+/** Drag an order value, pick how it was paid, read the receipt. Figures come from the same processor rates the dashboard uses; we add no fee. */
 export function Calculator() {
   const id = useId(); const [amt, setAmt] = useState(60); const [cat, setCat] = useState<PaymentCategory>('uk_standard');
-  const c = paymentCost({ amountMinor: amt * 100, category: cat, applicationFeeBp: BP }); const net = useTicker(c.netMinor); const proc = useTicker(c.processingMinor + c.conversionMinor); const app = useTicker(c.applicationMinor);
+  const c = paymentCost({ amountMinor: amt * 100, category: cat }); const net = useTicker(c.netMinor); const proc = useTicker(c.processingMinor + c.conversionMinor);
   return (<div className="calc">
     <div>
       <label htmlFor={`${id}r`} className="mono muted">Customer pays</label>
@@ -25,10 +25,9 @@ export function Calculator() {
       <fieldset style={{ border: 0, padding: 0, margin: '26px 0 0' }}><legend className="mono muted" style={{ padding: 0 }}>Paid with</legend>
         <div className="opts">{OPTS.map(r => <label key={r.category} data-on={cat === r.category || undefined}><input type="radio" name={`${id}c`} checked={cat === r.category} onChange={() => setCat(r.category)} />{r.label}</label>)}</div></fieldset>
     </div>
-    <div className="rc" aria-live="polite"><span className="mono muted">Receipt · {combinedRate(cat, BP).text}</span>
+    <div className="rc" aria-live="polite"><span className="mono muted">Receipt · {processorRate(cat).text}</span>
       <dl><div><dt>Customer pays</dt><dd>{gbp(amt * 100)}</dd></div>
-        <div className="sub"><dt>Stripe’s processing cost</dt><dd>−{gbp(proc)}</dd></div><div className="sub"><dt>Our fee ({combinedRate(cat, BP).platformText})</dt><dd>−{gbp(app)}</dd></div>
-        <div className="tot"><dt>You receive</dt><dd>{gbp(net)}</dd></div></dl>
+        <div className="sub"><dt>Stripe’s processing cost</dt><dd>−{gbp(proc)}</dd></div>        <div className="tot"><dt>You receive</dt><dd>{gbp(net)}</dd></div></dl>
       <p className="muted" style={{ fontSize: 13, margin: '18px 0 0' }}>Paid out to your bank by Stripe, on Stripe’s schedule.</p></div>
   </div>);
 }

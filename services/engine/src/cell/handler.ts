@@ -22,7 +22,7 @@ export function connectHandler(deps: PaymentsDeps) {
     settlePayment: async () => ({ success: true }),
     async createRefund(_ctx, input, amount, order, payment) {
       const r = await refundPayment(deps, { paymentIntentId: payment.transactionId, chargeMinor: payment.amount, refundMinor: amount, refundId: `${order.code}:${payment.id}:${input.reason ?? ''}:${amount}` });
-      return { state: r.status === 'succeeded' || r.status === 'pending' ? 'Settled' as const : 'Failed' as const, transactionId: r.stripeRefundId, metadata: { feeReturnedMinor: r.feeReturnedMinor } };
+      return { state: r.status === 'succeeded' || r.status === 'pending' ? 'Settled' as const : 'Failed' as const, transactionId: r.stripeRefundId };
     },
   });
 }

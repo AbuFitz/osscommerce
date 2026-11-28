@@ -53,9 +53,9 @@ export function grantTransition(current: string, decision: 'approve' | 'decline'
   return null;
 }
 
-export function paymentView(row: ControlPlaneRow | undefined, applicationFeeBp: number): PaymentSetup {
+export function paymentView(row: ControlPlaneRow | undefined): PaymentSetup {
   const empty = { chargesEnabled: false, payoutsEnabled: false, checkoutAllowed: false, actionRequired: false, due: [] as string[], pending: [] as string[] };
-  if (!row) return { ...empty, status: 'not_started', headline: 'Set up payments', detail: 'Connect your bank account so customers can pay and you get paid directly.', applicationFeeBp };
+  if (!row) return { ...empty, status: 'not_started', headline: 'Set up payments', detail: 'Connect your bank account so customers can pay and you get paid directly.' };
   const saved = row.requirements && typeof row.requirements === 'object' ? row.requirements : {};
   const status = row.status as PaymentSetup['status'];
   const copy: Record<PaymentSetup['status'], [string, string]> = {
@@ -83,7 +83,6 @@ export function paymentView(row: ControlPlaneRow | undefined, applicationFeeBp: 
     pending: Array.isArray(saved.pending) ? saved.pending.filter((x: unknown): x is string => typeof x === 'string') : [],
     deadline: typeof saved.deadline === 'string' ? saved.deadline : undefined,
     account: typeof row.stripe_account_id === 'string' ? row.stripe_account_id : undefined,
-    applicationFeeBp,
   };
 }
 

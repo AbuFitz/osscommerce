@@ -11,14 +11,14 @@ import type { StripePort, PaymentIntentLite } from '../src/cell/stripe-port.ts';
 const dir = path.join(__dirname, '.tmp-devcell'); fs.mkdirSync(dir, { recursive: true }); registerInitializer('sqljs', new SqljsInitializer(dir));
 const intents = new Map<string, PaymentIntentLite>(); const refunds: any[] = []; let n = 0;
 const stripe: StripePort = {
-  async createPaymentIntent(_a, p) { const id = `pi_${++n}`; intents.set(id, { id, status: 'requires_payment_method', amount: p.amount, currency: p.currency, metadata: p.metadata, application_fee_amount: p.applicationFeeAmount }); return { id, clientSecret: `${id}_secret` }; },
+  async createPaymentIntent(_a, p) { const id = `pi_${++n}`; intents.set(id, { id, status: 'requires_payment_method', amount: p.amount, currency: p.currency, metadata: p.metadata }); return { id, clientSecret: `${id}_secret` }; },
   async retrievePaymentIntent(_a, id) { return intents.get(id)!; },
   async createRefund(a, p) { refunds.push({ a, ...p }); return { id: `re_${refunds.length}`, status: 'succeeded' }; },
 };
 const deps: any = { account: 'acct_1', seen: { markIfNew: async () => true }, orders: { byOrderCode: async () => null, setPaymentState: async () => {}, flagForReview: async () => {} }, checkout: { restrict: async () => {}, allow: async () => {} } };
 const config = mergeConfig(testConfig, {
   authOptions: { requireVerification: false, tokenMethod: 'bearer', superadminCredentials: { identifier: 'owner@example.com', password: 'long-random-pass' } },
-  plugins: [CellPlugin.init({ stripe, sdk: new Stripe('sk_test_x'), account: 'acct_1', webhookSecret: 'whsec_x', feeBp: 50, refundsReturnFee: true, storeId: 'store_a', publishableKey: 'pk_test_x', checkoutGate: new MemGate(), controlSecret: 'c'.repeat(43) }, deps)],
+  plugins: [CellPlugin.init({ stripe, sdk: new Stripe('sk_test_x'), account: 'acct_1', webhookSecret: 'whsec_x', storeId: 'store_a', publishableKey: 'pk_test_x', checkoutGate: new MemGate(), controlSecret: 'c'.repeat(43) }, deps)],
 });
 const { server, adminClient, shopClient } = createTestEnvironment(config);
 const URL = `http://localhost:${testConfig.apiOptions.port}/${testConfig.apiOptions.adminApiPath}`; const g = (s: string) => parse(s);

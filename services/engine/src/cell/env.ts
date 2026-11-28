@@ -17,7 +17,6 @@ const Base = z.object({
   STRIPE_CONNECTED_ACCOUNT_ID: z.string().startsWith('acct_'),
   /** Shoppers see "low stock" at or below this many saleable units. */
   LOW_STOCK_AT: z.coerce.number().int().min(0).max(1000).default(5),
-  FEE_BP: z.coerce.number().int().min(0).max(1000), REFUNDS_RETURN_FEE: z.enum(['true', 'false']).default('true'),
   NEXT_PUBLIC_OSS_DEMO: z.string().optional(),
 });
 export type CellEnv = z.infer<typeof Base>;

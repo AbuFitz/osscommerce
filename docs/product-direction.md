@@ -23,8 +23,8 @@ OSS is responsible for **technology**: initial configuration, storefront develop
 | SEO metadata | Fields in the content manager; per-product SEO not built |
 
 ## 3. Checkout architecture
-- **Payments:** Stripe Connect **direct charges**, so the charge lives on the merchant's own account and our fee is an `application_fee_amount`. Server creates the PaymentIntent with the connected account and fee from the store registry and the versioned agreement. Never the client. ([Stripe: direct charges](https://docs.stripe.com/connect/direct-charges))
-- **Refunds:** application fees are **not** refunded automatically; the refund call must set `refund_application_fee`. Partial refunds refund the fee proportionally when it is true. The refund dialog exposes this choice. Policy default (refund our fee or not) is a **commercial decision still open**.
+- **Payments:** Stripe Connect **direct charges**, so the charge lives on the merchant's own account. We take no transaction fee, so no `application_fee_amount` is ever set (ADR 0012). Server creates the PaymentIntent with the connected account from the store registry. Never the client. ([Stripe: direct charges](https://docs.stripe.com/connect/direct-charges))
+- **Refunds:** there is no platform fee to return. Stripe keeps its own processing fee on a refund, and the portal says so.
 - **Direct-charge visibility:** PaymentIntents live on the connected account and must be read with the `Stripe-Account` header, so reconciliation jobs and webhooks must be account-aware. Connect webhooks carry the `account`; dedupe on `(account, event id)`.
 - **Express checkout:** Stripe's Express Checkout Element supports Link, Apple Pay, Google Pay (plus PayPal, Klarna, Amazon Pay where enabled), shown only when the browser, wallet and country support them; domains must be registered in test and live; Link is not supported in in-app webviews. Hide the express row when `availablepaymentmethodschange` reports none. ([Stripe: Express Checkout Element](https://docs.stripe.com/elements/express-checkout-element))
 - **Shop Pay:** it is part of Shopify Payments for Shopify stores, so it is **not** available to us. Do not promise it. Link is the closest accelerated-checkout equivalent. ([Shopify: Shop Pay](https://help.shopify.com/en/manual/payments/shop-pay))
@@ -52,16 +52,16 @@ Merchants edit **content, not layout**. Each theme declares typed sections (hero
 Editable, versioned pages (privacy, terms, shipping, returns) from guided templates with fill-in variables. The portal says plainly that these are **tools, not legal advice** and that the merchant is responsible for their policies. Required pages are a launch gate.
 
 ## 8. Pricing and entitlements
-Prices, fees, allowances and feature flags live in data, not code. `packages/contracts/src/plans.ts` defines plans, entitlements, fee schedules and per-merchant agreements (overrides, promotions, effective dates) with a pure resolver. Starting points from the brief: Commerce £49.99/month, build from £699, 0.5% transaction fee; Plus £99/month, build from £1,499, reduced fee for volume. **Provisional** until infrastructure cost, Stripe Connect fees and entitlements are validated.
+Prices, fees, allowances and feature flags live in data, not code. `packages/contracts/src/plans.ts` defines plans, entitlements and per-merchant agreements (overrides, promotions, effective dates) with a pure resolver. **Confirmed (ADR 0012):** one plan, £39/month and a £479 one-off build fee, no platform transaction fee. Merchants pay Stripe's processing fees directly. Exceptional infrastructure usage and bespoke enterprise needs are quoted separately. VAT, build scope and support allowance remain to confirm (`COMMERCIAL_CONFIRMED`).
 
 ## 9. Trust and ownership
 Merchant owns domain, brand, products and customer relationships; payments are in their own Stripe account; data is exportable. Processes still to build: onboarding checklist, data export job, account closure, domain handover, backups with tested restore, service status, support. OSS Manage and the portal are one account: contracts, subscriptions, invoices and support requests link from the portal (integration contract in `docs/manage-integration.md`).
 
 ## 10. Decisions and what is still open
 Resolved:
-- Application fee is returned on refunds by default, proportionally (ADR 0002).
+- There is no application fee, so nothing is returned on refunds (ADR 0012 supersedes the fee parts of ADR 0002).
 - Abandoned-checkout email needs explicit, separate opt-in (ADR 0002).
-- Plus commission is 0.3%, falling to 0.2% from £100,000 a month; Commerce 0.5% (ADR 0002, `docs/economics`).
+- One plan, no commission or tiers (ADR 0012, `docs/economics`).
 - Job runner is pg-boss in the control plane, BullMQ in cells, validated on Neon (ADR 0003).
 
 Still open: Connect controller configuration and fees (eligibility for Stripe-handled pricing is unverified), final plan entitlements, whether Link is enough as the accelerated option, solicitor review of the legal drafts.

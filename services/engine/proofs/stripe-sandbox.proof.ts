@@ -8,7 +8,6 @@ import Stripe from 'stripe';
 import fs from 'node:fs';
 import path from 'node:path';
 import { liveConnect, readinessOf, registerCheckoutDomain, Ledger, reconcile, STRIPE_API_VERSION, type BalanceTxn, type AccountRegistry } from '../../../packages/payments/src/index.ts';
-import { feeMinor, feeRefundMinor } from '../../../packages/contracts/src/index.ts';
 import { liveStripe } from '../src/cell/stripe-live.ts';
 import { createPaymentIntentForOrder, verifyPayment, refundPayment } from '../src/cell/connect-payments.ts';
 import { handleConnectEvent, verifySignature, type WebhookDeps, type PaymentState } from '../src/cell/webhooks.ts';
@@ -18,7 +17,6 @@ if (/^(sk|rk)_live_/.test(key)) throw new Error('Refusing to run against live mo
 const s: any = new Stripe(key, { httpClient: Stripe.createFetchHttpClient() as any, apiVersion: STRIPE_API_VERSION as any });
 const connect = liveConnect(key, s);
 const cell = liveStripe(key, s);
-const FEE_BP = 50;
 const statePath = path.join(__dirname, '.stripe-proof-state.json');
 const state: Record<string, string> = fs.existsSync(statePath) ? JSON.parse(fs.readFileSync(statePath, 'utf8')) : { A: 'acct_1Ubq1qCGgbUZTtVt', B: 'acct_1Ubq2LCGgbezn3zq' };
 
@@ -53,19 +51,19 @@ const must = (c: unknown, m: string) => { if (!c) throw new Error(m); };
     const reg: AccountRegistry = { accountFor: async sid => (sid === 'store_a' ? state.A : state.B), bind: async () => {}, audit: async () => {} };
     await stage('S3 checkout domain registration on each connected account', async () => { const r = await registerCheckoutDomain({ connect, reg }, 'store_a', 'a-sandbox.example.com'); return `registered ${r.id}; apple=${r.applePay} google=${r.googlePay} link=${r.link}`; });
 
-    const deps = (acct: string) => ({ stripe: cell, account: acct, feeBp: FEE_BP, refundsReturnFee: true });
+    const deps = (acct: string) => ({ stripe: cell, account: acct });
     const pay = async (acct: string, code: string, total: number, pm = 'pm_card_visa') => {
       const pi = await createPaymentIntentForOrder(deps(acct), { code, id: code, totalWithTaxMinor: total, currency: 'GBP' });
       const done = await s.paymentIntents.confirm(pi.id, { payment_method: pm, return_url: 'https://example.com/return' }, { stripeAccount: acct });
       return { pi, done };
     };
     let paidA = { code: `PROOF-A-${Date.now()}`, total: 10000, pi: '' };
-    await stage('S4 direct charge on the right account with our application fee', async () => {
+    await stage('S4 direct charge on the right account, with no platform fee', async () => {
       const { pi, done } = await pay(state.A, paidA.code, paidA.total); paidA.pi = pi.id; must(done.status === 'succeeded', `status ${done.status}`);
-      const got = await s.paymentIntents.retrieve(pi.id, { stripeAccount: state.A }); must(got.application_fee_amount === feeMinor(paidA.total, FEE_BP), 'fee amount'); must(got.metadata.orderCode === paidA.code, 'metadata');
+      const got = await s.paymentIntents.retrieve(pi.id, { stripeAccount: state.A }); must(!got.application_fee_amount, 'a platform fee was set'); must(got.metadata.orderCode === paidA.code, 'metadata');
       const v = await verifyPayment(deps(state.A), { code: paidA.code, totalWithTaxMinor: paidA.total, currency: 'GBP' }, pi.id); must(v.state === 'Settled', 'verifyPayment');
       let leaked = true; try { await s.paymentIntents.retrieve(pi.id, { stripeAccount: state.B }); } catch { leaked = false; } must(!leaked, 'account B could read account A\'s payment');
-      return `PaymentIntent ${pi.id} on ${state.A}, fee ${got.application_fee_amount}p of ${paidA.total}p; unreadable from ${state.B}`;
+      return `PaymentIntent ${pi.id} on ${state.A}, no platform fee on ${paidA.total}p; unreadable from ${state.B}`;
     });
     await stage('S5 SCA: a 3D Secure card requires action, never settles silently', async () => { const { done } = await pay(state.B, `PROOF-B-3DS-${Date.now()}`, 5000, 'pm_card_threeDSecure2Required'); must(done.status === 'requires_action', `status ${done.status}`); return 'requires_action returned; the shared checkout must complete it in the browser before the order can settle'; });
     await stage('S6 declined card is not accepted; the same basket cannot be charged twice', async () => {
@@ -74,18 +72,17 @@ const must = (c: unknown, m: string) => { if (!c) throw new Error(m); };
       must(a.id === b.id, 'duplicate submission created a second PaymentIntent'); return `decline surfaced; duplicate basket reused ${a.id}`;
     });
     const refundIds: string[] = [];
-    await stage('S7 refunds: partial then full, our fee returned proportionally', async () => {
+    await stage('S7 refunds: partial then full', async () => {
       const r1 = await refundPayment(deps(state.A), { paymentIntentId: paidA.pi, chargeMinor: paidA.total, refundMinor: 2500, refundId: `${paidA.code}-r1`, reason: 'requested_by_customer' }); refundIds.push(r1.stripeRefundId);
       const r2 = await refundPayment(deps(state.A), { paymentIntentId: paidA.pi, chargeMinor: paidA.total, refundMinor: 7500, refundId: `${paidA.code}-r2`, reason: 'requested_by_customer' }); refundIds.push(r2.stripeRefundId);
-      const fee = feeMinor(paidA.total, FEE_BP); must(r1.feeReturnedMinor + r2.feeReturnedMinor === fee || Math.abs(r1.feeReturnedMinor + r2.feeReturnedMinor - fee) <= 1, `fee returned ${r1.feeReturnedMinor}+${r2.feeReturnedMinor} vs ${fee}`);
-      return `refunds ${refundIds.join(', ')}; our fee returned ${r1.feeReturnedMinor}p + ${r2.feeReturnedMinor}p of ${fee}p (expected ${feeRefundMinor({ chargeMinor: paidA.total, feeMinor: fee, refundMinor: 2500, refundsReturnFee: true })}p on the first)`;
+      return `refunds ${refundIds.join(', ')}; the processor keeps its fee, there is no platform fee to return`;
     });
     await stage('S8 ledger from authoritative balance transactions reconciles with orders', async () => {
       const txns = (await s.balanceTransactions.list({ limit: 50, expand: ['data.source'] }, { stripeAccount: state.A })).data;
       const mapped: BalanceTxn[] = txns.map((t: any) => ({ id: t.id, type: t.type, reporting_category: t.reporting_category, amount: t.amount, fee: t.fee, fee_details: t.fee_details, net: t.net, currency: t.currency, created: t.created, source: typeof t.source === 'string' ? t.source : t.source?.id, metadata: t.source?.metadata ?? t.source?.payment_intent_metadata }));
       const l = new Ledger(); const imp = l.import(mapped); const again = l.import(mapped); must(again.added === 0, 're-import double counted');
-      const sale = l.all().find(e => e.kind === 'sale' && e.gross === paidA.total); must(!!sale, 'sale not in ledger'); must(sale!.applicationFee === feeMinor(paidA.total, FEE_BP), `application fee in ledger ${sale!.applicationFee}`); must(sale!.processingFee > 0, 'stripe processing fee missing');
-      return `${imp.added} entries; sale gross ${sale!.gross}p, Stripe fee ${sale!.processingFee}p, OSS fee ${sale!.applicationFee}p, net ${sale!.net}p; re-import added 0`;
+      const sale = l.all().find(e => e.kind === 'sale' && e.gross === paidA.total); must(!!sale, 'sale not in ledger'); must(sale!.applicationFee === 0, `application fee in ledger ${sale!.applicationFee}`); must(sale!.processingFee > 0, 'stripe processing fee missing');
+      return `${imp.added} entries; sale gross ${sale!.gross}p, Stripe fee ${sale!.processingFee}p, net ${sale!.net}p; re-import added 0`;
     });
     await stage('S9 verified webhook: signature checked, replay ignored, late event cannot undo a newer state', async () => {
       const seen = new Set<string>(); let st: PaymentState = 'pending'; const log: string[] = [];

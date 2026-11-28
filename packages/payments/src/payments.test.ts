@@ -50,24 +50,24 @@ test('domain registration: needs an account, only real public domains', async ()
   assert.equal((await registerCheckoutDomain(w.d, 'store_a', 'shop.example.com')).applePay, true); assert.equal(w.calls.at(-1)[1], 'acct_store_a');
   for (const bad of ['localhost', 'a.local', 'http://x.com', 'x', 'a b.com']) await assert.rejects(registerCheckoutDomain(w.d, 'store_a', bad), Forbidden);
 });
-test('account model is the documented one', () => { assert.equal(ACCOUNT_MODEL.charge, 'direct'); assert.equal(ACCOUNT_MODEL.dashboard, 'full'); assert.equal(ACCOUNT_MODEL.feesPaidBy, 'account'); });
+test('account model is the documented one', () => { assert.equal(ACCOUNT_MODEL.charge, 'direct'); assert.equal(ACCOUNT_MODEL.dashboard, 'full'); assert.equal(ACCOUNT_MODEL.feesPaidBy, 'account'); assert.equal(ACCOUNT_MODEL.applicationFee, 'none'); });
 
-const T = (o: Partial<BalanceTxn>): BalanceTxn => ({ id: 'txn_1', type: 'charge', amount: 10000, fee: 200, fee_details: [{ type: 'stripe_fee', amount: 150 }, { type: 'application_fee', amount: 50 }], net: 9800, currency: 'GBP', created: 1_800_000_000, source: 'ch_1', metadata: { orderCode: 'A1' }, ...o });
-test('ledger: splits Stripe fee from OSS application fee; imports are idempotent', () => {
+const T = (o: Partial<BalanceTxn>): BalanceTxn => ({ id: 'txn_1', type: 'charge', amount: 10000, fee: 200, fee_details: [{ type: 'stripe_fee', amount: 200 }], net: 9800, currency: 'GBP', created: 1_800_000_000, source: 'ch_1', metadata: { orderCode: 'A1' }, ...o });
+test('ledger: the Stripe fee is the whole fee; imports are idempotent', () => {
   const l = new Ledger(); assert.deepEqual(l.import([T({})]), { added: 1, skipped: 0 }); assert.deepEqual(l.import([T({})]), { added: 0, skipped: 1 });
-  const [e] = l.all(); assert.equal(e.processingFee, 150); assert.equal(e.applicationFee, 50); assert.equal(e.net, 9800); assert.equal(e.currency, 'gbp'); assert.equal(e.kind, 'sale');
+  const [e] = l.all(); assert.equal(e.processingFee, 200); assert.equal(e.applicationFee, 0); assert.equal(e.net, 9800); assert.equal(e.currency, 'gbp'); assert.equal(e.kind, 'sale');
 });
 test('ledger: summary nets refunds, disputes, fees; payouts are shown separately', () => {
   const l = new Ledger(); l.import([T({}), T({ id: 't2', type: 'refund', reporting_category: 'refund', amount: -5000, fee: 0, fee_details: [], net: -5000, created: 1_800_000_100 }),
     T({ id: 't3', type: 'adjustment', reporting_category: 'dispute', amount: -2000, fee: 1500, fee_details: [{ type: 'stripe_fee', amount: 1500 }], net: -3500, created: 1_800_000_200, metadata: {} }), T({ id: 't4', type: 'payout', amount: -1300, fee: 0, fee_details: [], net: -1300, created: 1_800_000_300, metadata: {} })]);
-  const s = l.summary('2027-01-01', '2028-01-01'); assert.equal(s.sales, 10000); assert.equal(s.refunds, 5000); assert.equal(s.disputes, 2000); assert.equal(s.applicationFees, 50); assert.equal(s.paidOut, 1300);
+  const s = l.summary('2027-01-01', '2028-01-01'); assert.equal(s.sales, 10000); assert.equal(s.refunds, 5000); assert.equal(s.disputes, 2000); assert.equal(s.applicationFees, 0); assert.equal(s.paidOut, 1300);
 });
 test('reconcile: clean when the shop and Stripe agree; each kind of drift is named', () => {
   const l = new Ledger(); l.import([T({}), T({ id: 'x', metadata: { orderCode: 'B2' }, amount: 5000, fee: 100, fee_details: [{ type: 'stripe_fee', amount: 75 }, { type: 'application_fee', amount: 25 }], net: 4900 }), T({ id: 'g', metadata: { orderCode: 'GHOST' } })]);
   const orders = [{ orderCode: 'A1', paidMinor: 10000, refundedMinor: 0, currency: 'gbp' }, { orderCode: 'B2', paidMinor: 5100, refundedMinor: 0, currency: 'gbp' }, { orderCode: 'C3', paidMinor: 3000, refundedMinor: 0, currency: 'gbp' }];
-  const d = reconcile(orders, l.all(), 50); const types = d.map(x => `${x.type}:${x.orderCode}`).sort();
-  assert.deepEqual(types, ['amount_mismatch:B2', 'fee_mismatch:B2', 'missing_in_ledger:C3', 'missing_in_orders:GHOST']);
-  assert.deepEqual(reconcile([orders[0]], new Ledger().all().length ? [] : (() => { const c = new Ledger(); c.import([T({})]); return c.all(); })(), 50), []);
+  const d = reconcile(orders, l.all()); const types = d.map(x => `${x.type}:${x.orderCode}`).sort();
+  assert.deepEqual(types, ['amount_mismatch:B2', 'missing_in_ledger:C3', 'missing_in_orders:GHOST', 'unexpected_application_fee:B2']);
+  assert.deepEqual(reconcile([orders[0]], new Ledger().all().length ? [] : (() => { const c = new Ledger(); c.import([T({})]); return c.all(); })()), []);
 });
 
 import Stripe from 'stripe';

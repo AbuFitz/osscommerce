@@ -81,7 +81,7 @@ export function ReturnAction({ order, feeNote }: { order: Order; feeNote?: strin
           <small className={bad && amt.trim() ? 'ferr' : 'fhint muted'}>{mode === 'items' ? (picked.length ? `Worked out from the items: ${money(Math.min(itemsMinor, left))}. Change it to include delivery or take off a restocking charge.` : 'Choose the items that came back.') : `Up to ${money(left)}.`}</small></div>
         <div className="field"><label htmlFor="rf-r">Reason</label><select id="rf-r" value={reason} onChange={e => setReason(e.target.value)}><option>Customer return</option><option>Item damaged</option><option>Wrong item sent</option><option>Out of stock</option><option>Goodwill</option><option>Other</option></select></div>
         {mode === 'items' && <label className="check1"><input type="checkbox" checked={restock} onChange={e => setRestock(e.target.checked)} /> Put returned items back in stock <span className="muted">(adds them to the shelf count, logged as a customer return)</span></label>}
-        <p className="note">{feeNote ?? 'Our fee on the refunded part is returned to you automatically. Stripe keeps its own processing fee.'} A refund can show as Pending until Stripe confirms it, so confirm once.</p>
+        <p className="note">{feeNote ?? 'Stripe keeps its own processing fee on a refund.'} A refund can show as Pending until Stripe confirms it, so confirm once.</p>
       </div>
     </Dialog>
   </>);

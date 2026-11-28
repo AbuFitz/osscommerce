@@ -12,13 +12,13 @@ Checked against `services/engine/src/main.ts`, `cell/config.ts` and `@vendure/co
 | `AssetServerPlugin` + S3 storage | Product photos in Cloudflare R2, with file type and size limits and a startup self-check. |
 
 ## Built by us (in this repo, because nothing off the shelf fits a multi-tenant Connect platform)
-- **CellPlugin**: Stripe Connect payment handler with the application fee; webhooks and an outbox; checkout gate and payment session; **delivery zones** (countries, UK postcode areas, order value and weight limits) with flat, per-item and weight-band calculators; a read-only `orderRef` on stock movements; the default-deny **tenant guard** (every merchant mutation is allow-listed and ownership-checked); merchant role sync.
+- **CellPlugin**: Stripe Connect payment handler (direct charges, no application fee); webhooks and an outbox; checkout gate and payment session; **delivery zones** (countries, UK postcode areas, order value and weight limits) with flat, per-item and weight-band calculators; a read-only `orderRef` on stock movements; the default-deny **tenant guard** (every merchant mutation is allow-listed and ownership-checked); merchant role sync.
 - **PackRefillPlugin**: singles and packs open automatically when stock runs low.
 - **CatalogueFieldsPlugin**: SEO fields, compare-at price, barcode, weight, low-stock level, stock log.
 - Custom promotion action (repeating buy X get Y), superadmin sync, threshold stock display.
 
 ## Deliberately not used
-- `@vendure/payments-plugin` (Stripe): it takes payments to one account. We need Connect with a platform fee per store.
+- `@vendure/payments-plugin` (Stripe): it takes payments to one account. We need Connect with a connected account per store.
 - `@vendure/email-plugin`: templates are per install. We send through our own outbox so each store has its own sender and branding (Resend, see below).
 - The Vendure dashboard: replaced by the merchant portal.
 - Elasticsearch, Stellate, GraphiQL: not needed at this size (GraphiQL is dev only).

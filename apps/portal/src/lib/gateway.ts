@@ -96,9 +96,9 @@ export interface ZoneRate { label: string; priceMinor: number; freeOverMinor?: n
 export interface ShippingZone { name: string; /** Countries and/or UK postcode areas, ranges and outward codes, separated by commas. */ regions: string; rates: ZoneRate[] }
 /** What the merchant sees about payments. Derived by the platform from Stripe's account state (see packages/payments readiness); the portal never interprets raw Stripe fields. */
 export type PaymentSetupStatus = 'unknown' | 'not_started' | 'onboarding' | 'pending_verification' | 'action_required' | 'restricted' | 'enabled' | 'payouts_paused' | 'disconnected';
-export interface PaymentSetup { status: PaymentSetupStatus; headline: string; detail: string; chargesEnabled: boolean; payoutsEnabled: boolean; checkoutAllowed: boolean; actionRequired: boolean; due: string[]; pending: string[]; deadline?: string; account?: string; applicationFeeBp: number; payoutSchedule?: string }
+export interface PaymentSetup { status: PaymentSetupStatus; headline: string; detail: string; chargesEnabled: boolean; payoutsEnabled: boolean; checkoutAllowed: boolean; actionRequired: boolean; due: string[]; pending: string[]; deadline?: string; account?: string; payoutSchedule?: string }
 export type StartPaymentSetup = { ok: true; mode: 'hosted'; url: string } | { ok: false; message: string };
-export interface ShippingTax { zones: ShippingZone[]; pricesIncludeTax: boolean; /** Items with no weight set, which count as zero when pricing or limiting by weight. Only reported when a delivery option uses weight. */ unweighed?: number; vatRegistered: boolean | null; payments: { account: string; capabilities: { label: string; ok: boolean }[]; applicationFeeBp: number; payouts: string } }
+export interface ShippingTax { zones: ShippingZone[]; pricesIncludeTax: boolean; /** Items with no weight set, which count as zero when pricing or limiting by weight. Only reported when a delivery option uses weight. */ unweighed?: number; vatRegistered: boolean | null; payments: { account: string; capabilities: { label: string; ok: boolean }[]; payouts: string } }
 export interface Readiness { gate: LaunchGate; label: string; done: boolean; hint: string }
 export interface StoreView { name: string; store: StoreRecord; readiness: Readiness[] }
 
@@ -136,7 +136,7 @@ export interface VariantInput { options: string[]; sku: string; priceMinor: numb
 export interface Collection { id: string; name: string; kind?: 'rule' | 'manual' | 'other'; contains: string; productIds?: string[]; count: number; products: string[] }
 export interface CollectionInput { id?: string; name: string; kind: 'rule' | 'manual'; contains?: string; productIds?: string[] }
 export interface MutationResult { ok: boolean; message: string; /** The id of what was created, when something was. */ id?: string; /** The step cannot finish until the person says how an extra amount was paid. */ needsPayment?: boolean; }
-/** A refund, optionally for specific returned lines. Returned lines can be put back in stock. Our fee on the refunded part is returned by platform policy, not chosen per refund. */
+/** A refund, optionally for specific returned lines. Returned lines can be put back in stock. Stripe keeps its own processing fee on a refund; we charge no platform fee. */
 export interface RefundInput { orderId: string; amountMinor: number; reason: string; restock: boolean; lines?: { lineId: string; qty: number }[] }
 /** Changes to an order after it was placed. Quantities are the new totals (0 removes a line). */
 export interface OrderEditInput { orderId: string; lines: { lineId: string; qty: number }[]; add: { variantId: string; qty: number }[]; surcharge?: { label: string; amountMinor: number }; address?: { fullName: string; line1: string; line2?: string; city: string; postcode: string }; note?: string }

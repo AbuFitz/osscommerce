@@ -51,7 +51,7 @@ export default function Home() {
     {/* 7. The price, as big as it deserves to be. No heading. */}
     <section className="wrap" style={{ marginBottom: 'clamp(60px,9vw,130px)' }}><Reveal><Flow tone="dk" motion="sweep" className="round"><div className="pband">
       <div><p className="pn1">{PRICE.build}<small> to build</small></p><p className="pn2">then {PRICE.monthly}<small> a month</small></p></div>
-      <ul className="ticks"><li><Check size={18} aria-hidden /><div>0.5% on payments taken through your store<span>On top of Stripe’s processing cost.</span></div></li><li><Check size={18} aria-hidden /><div>No VAT added<span>The price you see is the price you pay.</span></div></li><li><Check size={18} aria-hidden /><div>Hosting, security and updates included</div></li>
+      <ul className="ticks"><li><Check size={18} aria-hidden /><div>No fee on your sales<span>You pay Stripe’s own processing cost and nothing on top.</span></div></li><li><Check size={18} aria-hidden /><div>No VAT added<span>The price you see is the price you pay.</span></div></li><li><Check size={18} aria-hidden /><div>Hosting, security and updates included</div></li>
         <li><Link className="btn" href="/pricing" style={{ background: '#fff', color: '#09090b' }}>See what is included <ArrowRight size={16} aria-hidden /></Link></li></ul></div></Flow></Reveal></section>
 
     {/* 8. Questions beside a short heading */}

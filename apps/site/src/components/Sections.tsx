@@ -14,7 +14,7 @@ export function Head({ tag, title, lede }: { tag: string; title: React.ReactNode
 export function Cta({ title = <>Ready to <span className="grad">start?</span></>, lede = 'Tell us about your business. We will arrange a short call and show you what your store could look like.' }: { title?: React.ReactNode; lede?: string }) {
   return (<section className="sec"><div className="wrap"><Reveal><div className="cta-b"><h2 className="d2">{title}</h2><p className="lede">{lede}</p><Link className="btn pri" href="/start">Start your store</Link></div></Reveal></div></section>);
 }
-/** One plan. Only what is confirmed is stated: the build price, the monthly price, the payment fee and that VAT is not added. */
+/** One plan. Only what is confirmed is stated: the build price, the monthly price, that there is no transaction fee, and that VAT is not added. */
 export function Price() {
   return (<div className="price">
     <Reveal><section><p className="tag">What you get</p><h3 className="d2" style={{ margin: '12px 0 8px' }}>One build. One monthly price.</h3>
@@ -22,7 +22,7 @@ export function Price() {
     <Reveal delay={0.08}><section className="dk"><p className="tag" style={{ color: '#9a9aa6' }}>Pricing</p>
       <p className="fig">{PRICE.build}<small> one-time build</small></p>
       <p className="fig" style={{ fontSize: 'clamp(36px,5vw,60px)', marginTop: 12 }}>{PRICE.monthly}<small> / month</small></p>
-      <ul className="ticks"><li><Check size={18} aria-hidden /><div>0.5% on payments taken through your store<span>On top of Stripe’s processing cost.</span></div></li><li><Check size={18} aria-hidden /><div>No VAT added<span>The price you see is the price you pay.</span></div></li><li><Check size={18} aria-hidden /><div>No other commission or per-product fees</div></li></ul>
+      <ul className="ticks"><li><Check size={18} aria-hidden /><div>No fee on your sales<span>You pay Stripe’s own processing cost and nothing on top.</span></div></li><li><Check size={18} aria-hidden /><div>No VAT added<span>The price you see is the price you pay.</span></div></li><li><Check size={18} aria-hidden /><div>No commission or per-product fees</div></li></ul>
       <div style={{ marginTop: 30 }}><Link className="btn pri" href="/start" style={{ background: '#fff', color: '#09090b' }}>Start your store</Link></div></section></Reveal>
   </div>);
 }

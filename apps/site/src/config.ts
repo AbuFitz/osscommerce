@@ -37,7 +37,7 @@ const gbp = (minor: number) => (minor % 100 === 0 ? `£${minor / 100}` : `£${(m
 /** One plan. `confirmed` says what may be stated as fact; pages read it and soften or omit the rest. */
 export const PRICE = {
   name: LAUNCH_PLAN.name,
-  build: gbp(LAUNCH_PLAN.buildFromMinor), buildMinor: LAUNCH_PLAN.buildFromMinor,
+  build: gbp(LAUNCH_PLAN.buildMinor), buildMinor: LAUNCH_PLAN.buildMinor,
   monthly: gbp(LAUNCH_PLAN.monthlyMinor), monthlyMinor: LAUNCH_PLAN.monthlyMinor,
   confirmed: COMMERCIAL_CONFIRMED,
 } as const;

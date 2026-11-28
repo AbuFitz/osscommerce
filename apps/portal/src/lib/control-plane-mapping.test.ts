@@ -3,20 +3,20 @@ import test from 'node:test';
 import { automationOutcome, grantTransition, isRecentAuthentication, paymentView, platformBillingView, portalPublicBaseUrl, stripeBillingSecret, stripeOnboardingConfig } from './control-plane-mapping.ts';
 
 test('payment view fails closed when no account exists or a stored status is unknown', () => {
-  const none = paymentView(undefined, 50);
+  const none = paymentView(undefined);
   assert.equal(none.status, 'not_started');
   assert.equal(none.checkoutAllowed, false);
-  const bad = paymentView({ status: 'surprise', charges_enabled: true, payouts_enabled: true, requirements: {} }, 75);
+  const bad = paymentView({ status: 'surprise', charges_enabled: true, payouts_enabled: true, requirements: {} });
   assert.equal(bad.status, 'unknown');
   assert.equal(bad.checkoutAllowed, false);
-  assert.equal(bad.applicationFeeBp, 75);
+  assert.ok(!('applicationFeeBp' in bad), 'no platform fee is part of the payment view');
 });
 
 test('payment view preserves provider-derived guidance without trusting malformed lists', () => {
   const view = paymentView({
     status: 'action_required', charges_enabled: true, payouts_enabled: false, stripe_account_id: 'acct_safe',
     requirements: { headline: 'Documents needed', detail: 'Upload proof of address.', due: ['business_profile.url', 4], pending: ['identity'], deadline: '2027-01-01T00:00:00.000Z' },
-  }, 50);
+  });
   assert.deepEqual(view.due, ['business_profile.url']);
   assert.deepEqual(view.pending, ['identity']);
   assert.equal(view.checkoutAllowed, true);

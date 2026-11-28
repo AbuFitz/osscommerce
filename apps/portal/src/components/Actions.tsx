@@ -48,7 +48,7 @@ export function CancelAction({ orderId, number, paid }: { orderId: string; numbe
       footer={<><button className="btn" type="button" onClick={d.hide} disabled={pending}>Keep order</button><button className="btn danger" type="button" disabled={pending || (reason === 'Other' && !more.trim())} onClick={() => run(() => cancelOrder({ orderId, reason: text, refund: paid && refund }), d.hide)}>{pending ? 'Cancelling…' : paid && refund ? 'Cancel and refund' : 'Cancel order'}</button></>}>
       <div className="field"><label htmlFor="cr">Reason</label><select id="cr" value={reason} onChange={e => setReason(e.target.value)}>{REASONS.map(r => <option key={r}>{r}</option>)}</select></div>
       {reason === 'Other' && <div className="field"><label htmlFor="cm">Tell us more</label><input id="cm" maxLength={160} value={more} onChange={e => setMore(e.target.value)} /></div>}
-      {paid ? <label className="check1"><input type="checkbox" checked={refund} onChange={e => setRefund(e.target.checked)} /> Refund the customer in full, and return our platform fee on it</label> : <p className="note">This order was not paid, so there is nothing to refund.</p>}
+      {paid ? <label className="check1"><input type="checkbox" checked={refund} onChange={e => setRefund(e.target.checked)} /> Refund the customer in full</label> : <p className="note">This order was not paid, so there is nothing to refund.</p>}
       {paid && !refund && <p className="note">The order is cancelled but the customer keeps being charged until you refund it.</p>}
     </Dialog>
   </>);

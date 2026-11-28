@@ -17,7 +17,7 @@ type Row = Record<string, any>;
 
 export interface ControlPlanePort {
   store(storeId: string, fallbackName: string): Promise<{ store: StoreRecord; readiness: Readiness[] }>;
-  payment(storeId: string, applicationFeeBp: number): Promise<PaymentSetup>;
+  payment(storeId: string): Promise<PaymentSetup>;
   billing(storeId: string): Promise<Billing>;
   startBillingPortal(storeId: string): Promise<{ ok: true; mode: 'hosted'; url: string } | { ok: false; message: string }>;
   startPaymentSetup(storeId: string): Promise<{ ok: true; mode: 'hosted'; url: string } | { ok: false; message: string }>;
@@ -81,7 +81,7 @@ export class PgControlPlane implements ControlPlanePort {
       const s = (await client.query('select * from cp.stores where store_id=$1', [storeId])).rows[0];
       if (!s) throw new Error('Store is not registered in the control plane.');
       const hosts = (await client.query(`select host,bool_or(verified) verified from (select host,verified from cp.store_hostnames where store_id=$1 union all select h.host,h.verified from cp.storefront_hosts h join cp.storefronts f using(storefront_id) where f.store_id=$1) x group by host order by verified desc,host`, [storeId])).rows;
-      const payment = await this.paymentIn(client, storeId, 0);
+      const payment = await this.paymentIn(client, storeId);
       const domain = hosts.some(h => h.verified === true);
       const ready: Record<string, boolean> = {
         contract_signed: false,
@@ -108,15 +108,15 @@ export class PgControlPlane implements ControlPlanePort {
     });
   }
 
-  private async paymentIn(client: PoolClient, storeId: string, fee: number) {
+  private async paymentIn(client: PoolClient, storeId: string) {
     const row = (await client.query(`select a.* from cp.store_payment_accounts b join cp.payment_accounts a using (payment_account_id) where b.store_id=$1`, [storeId])).rows[0];
-    return paymentView(row, fee);
+    return paymentView(row);
   }
 
-  payment(storeId: string, fee: number) { return this.tx(storeId, client => this.paymentIn(client, storeId, fee)); }
+  payment(storeId: string) { return this.tx(storeId, client => this.paymentIn(client, storeId)); }
 
   async billing(storeId: string): Promise<Billing> {
-    const base = { demo: false, planName: LAUNCH_PLAN.name, monthlyMinor: LAUNCH_PLAN.monthlyMinor, buildMinor: LAUNCH_PLAN.buildFromMinor };
+    const base = { demo: false, planName: LAUNCH_PLAN.name, monthlyMinor: LAUNCH_PLAN.monthlyMinor, buildMinor: LAUNCH_PLAN.buildMinor };
     const account = await this.tx(storeId, async client => (await client.query(
       'select stripe_customer_id,stripe_subscription_id,plan_id from cp.platform_billing_accounts where store_id=$1',
       [storeId],

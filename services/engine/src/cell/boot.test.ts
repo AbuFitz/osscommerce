@@ -5,7 +5,6 @@ import { mergeConfig, EventBus, TransactionalConnection } from '@vendure/core';
 import { createTestEnvironment, testConfig, SqljsInitializer, registerInitializer } from '@vendure/testing';
 import { parse } from 'graphql';
 import Stripe from 'stripe';
-import { feeMinor } from '@oss-commerce/contracts';
 import { CellPlugin, MemGate } from './plugin.ts';
 import { OutboxService } from './events.ts';
 import { sign } from './outbox.ts';
@@ -17,7 +16,7 @@ registerInitializer('sqljs', new SqljsInitializer(dir));
 // An in-memory Stripe that behaves like the parts we rely on: PaymentIntents live on a connected account, refunds can return the fee.
 const intents = new Map<string, PaymentIntentLite>(); const refunds: any[] = []; let n = 0;
 const stripe: StripePort = {
-  async createPaymentIntent(account, p) { const id = `pi_${++n}`; intents.set(id, { id, status: 'requires_payment_method', amount: p.amount, currency: p.currency, metadata: p.metadata, application_fee_amount: p.applicationFeeAmount }); return { id, clientSecret: `${id}_secret` }; },
+  async createPaymentIntent(account, p) { const id = `pi_${++n}`; intents.set(id, { id, status: 'requires_payment_method', amount: p.amount, currency: p.currency, metadata: p.metadata }); return { id, clientSecret: `${id}_secret` }; },
   async retrievePaymentIntent(_a, id) { return intents.get(id)!; },
   async createRefund(a, p) { refunds.push({ a, ...p }); return { id: `re_${refunds.length}`, status: 'succeeded' }; },
 };
@@ -26,7 +25,7 @@ const deps: any = { account: 'acct_1', seen: { markIfNew: async () => true }, or
 const gate = new MemGate(); const CONTROL = 'c'.repeat(43);
 const config = mergeConfig(testConfig, {
   authOptions: { requireVerification: false, tokenMethod: 'bearer', superadminCredentials: { identifier: 'ops', password: 'long-random-pass' } },
-  plugins: [CellPlugin.init({ stripe, sdk: new Stripe('sk_test_x'), account: 'acct_1', webhookSecret: 'whsec_x', feeBp: 50, refundsReturnFee: true, storeId: 'store_a', publishableKey: 'pk_test_x', checkoutGate: gate, controlSecret: CONTROL,
+  plugins: [CellPlugin.init({ stripe, sdk: new Stripe('sk_test_x'), account: 'acct_1', webhookSecret: 'whsec_x', storeId: 'store_a', publishableKey: 'pk_test_x', checkoutGate: gate, controlSecret: CONTROL,
     outbox: { cellId: 'cell_a', secret: 's'.repeat(43), url: 'https://cp/ingest', intervalMs: 3_600_000, post: async (_u, i) => { delivered.push({ body: i.body, sig: i.headers['oss-signature'] }); return { status: 200 }; } } }, deps)],
 });
 const { server, adminClient, shopClient } = createTestEnvironment(config);
@@ -62,7 +61,7 @@ test('full checkout: server derives amount and fee, verified payment settles the
   const order = await toArrangingPayment();
   const s = (await shopClient.query(g(`mutation{ createPaymentSession{ clientSecret paymentIntentId publishableKey stripeAccount amount currency orderCode } }`))).createPaymentSession;
   assert.equal(s.amount, order.totalWithTax); assert.equal(s.stripeAccount, 'acct_1'); assert.equal(s.publishableKey, 'pk_test_x'); assert.equal(s.currency, order.currencyCode.toLowerCase(), 'currency comes from the order, not the browser');
-  const pi = intents.get(s.paymentIntentId)!; assert.equal(pi.application_fee_amount, feeMinor(order.totalWithTax, 50), 'fee is computed on the server'); assert.equal(pi.metadata.orderCode, order.code);
+  const pi = intents.get(s.paymentIntentId)!; assert.equal(pi.application_fee_amount, undefined, 'no platform fee is ever set on a payment'); assert.equal(pi.metadata.orderCode, order.code);
   assert.equal((await pay(s.paymentIntentId)).addPaymentToOrder.__typename, 'PaymentDeclinedError', 'not paid at Stripe yet: not accepted'); pi.status = 'succeeded';
   const done = (await pay(s.paymentIntentId)).addPaymentToOrder; assert.equal(done.state, 'PaymentSettled');
   const svc = server.app.get(OutboxService); await new Promise(r => setTimeout(r, 300));

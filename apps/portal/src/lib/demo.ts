@@ -7,7 +7,7 @@ import { validateMenu, validatePage, type MenuView, type SitePage } from './site
 import { orderPoints, recentOrders } from './geo/points';
 import { splitRegions, validateRate } from './delivery';
 import { GATE_COPY, LAUNCH_GATES, ROLE_INFO, type ActivityEntry, type SavedSegment, type Review, type TradePricing, type VisitorStats, type Campaign, type Notice, type LiveView, type Billing, type OptionGroup, type Variant, type VariantInput, type Collection, type ProductDetail, type Discount, type Automation, type ShippingZone, type Member, type AccessGrant, type ServiceRequest, type CommerceGateway, type Customer, type Order, type Product, type Summary, type PaymentSetup, type StartPaymentSetup } from './gateway';
-import { StoreId, OrganisationId, feeMinor, feeRefundMinor, validateDraft, sanitizeRichText, validateSegment, MAX_SEGMENTS } from '@oss-commerce/contracts';
+import { StoreId, OrganisationId, validateDraft, sanitizeRichText, validateSegment, MAX_SEGMENTS } from '@oss-commerce/contracts';
 import { statusOf, validateDiscount } from './discounts';
 import { DEFAULT_LOW_AT, appendLog, parseLog, planAdjust, planCount, stockStatus, type LogEntry } from './stock';
 
@@ -203,8 +203,8 @@ export const demoGateway: CommerceGateway = {
     };
   },
   async billing(): Promise<Billing> {
-    const st = await state(); const base = { demo: true, planName: LAUNCH_PLAN.name, monthlyMinor: LAUNCH_PLAN.monthlyMinor, buildMinor: LAUNCH_PLAN.buildFromMinor };
-    const build = { number: 'OSC-0001', description: 'Storefront design and build', issuedAt: '2026-08-04T09:00:00Z', amountMinor: LAUNCH_PLAN.buildFromMinor, status: 'paid' as const };
+    const st = await state(); const base = { demo: true, planName: LAUNCH_PLAN.name, monthlyMinor: LAUNCH_PLAN.monthlyMinor, buildMinor: LAUNCH_PLAN.buildMinor };
+    const build = { number: 'OSC-0001', description: 'Storefront design and build', issuedAt: '2026-08-04T09:00:00Z', amountMinor: LAUNCH_PLAN.buildMinor, status: 'paid' as const };
     if (st !== 'live') return { ...base, status: 'not_started', invoices: st === 'new' ? [] : [build] };
     return { ...base, status: 'active', nextInvoiceAt: '2026-12-01T09:00:00Z', invoices: [{ number: 'OSC-0004', description: 'OneSimpleCommerce, November', issuedAt: '2026-11-01T09:00:00Z', amountMinor: LAUNCH_PLAN.monthlyMinor, status: 'paid' }, { number: 'OSC-0003', description: 'OneSimpleCommerce, October', issuedAt: '2026-10-01T09:00:00Z', amountMinor: LAUNCH_PLAN.monthlyMinor, status: 'paid' }, { number: 'OSC-0002', description: 'OneSimpleCommerce, September', issuedAt: '2026-09-01T09:00:00Z', amountMinor: LAUNCH_PLAN.monthlyMinor, status: 'paid' }, build] };
   },
@@ -325,7 +325,7 @@ export const demoGateway: CommerceGateway = {
   async team() { const x = await S(); return { members: x.members, grants: x.grants }; },
   /** Demo only: every state the real platform can report, selectable with ?state= so each can be reviewed. */
   async paymentSetup(preview?: string): Promise<PaymentSetup> {
-    const base = { applicationFeeBp: 50, account: 'acct_••••3F2A', payoutSchedule: 'Weekly, Fridays', chargesEnabled: false, payoutsEnabled: false, checkoutAllowed: false, actionRequired: false, due: [] as string[], pending: [] as string[] };
+    const base = { account: 'acct_••••3F2A', payoutSchedule: 'Weekly, Fridays', chargesEnabled: false, payoutsEnabled: false, checkoutAllowed: false, actionRequired: false, due: [] as string[], pending: [] as string[] };
     const states: Record<string, PaymentSetup> = {
       not_started: { ...base, account: undefined, status: 'not_started', headline: 'Set up payments', detail: 'Connect your bank account so customers can pay and you get paid directly.' },
       onboarding: { ...base, status: 'onboarding', headline: 'Finish setting up payments', detail: 'A few details are still needed before customers can pay.', actionRequired: true, due: ['Business address', 'Bank account for payouts', 'Accept Stripe terms'] },
@@ -344,7 +344,7 @@ export const demoGateway: CommerceGateway = {
     return {
       zones: (await S()).zones, unweighed: 3,
       pricesIncludeTax: true, vatRegistered: null,
-      payments: { account: 'acct_••••3F2A', capabilities: [{ label: 'Card payments', ok: true }, { label: 'Payouts', ok: true }, { label: 'Identity verification', ok: true }], applicationFeeBp: 50, payouts: 'Weekly, Fridays' },
+      payments: { account: 'acct_••••3F2A', capabilities: [{ label: 'Card payments', ok: true }, { label: 'Payouts', ok: true }, { label: 'Identity verification', ok: true }], payouts: 'Weekly, Fridays' },
     };
   },
   async content(): Promise<import('./gateway').ContentView> {
@@ -433,11 +433,9 @@ export const demoGateway: CommerceGateway = {
     if (i.amountMinor <= 0) return { ok: false, message: 'Enter an amount to refund.' }; if (i.amountMinor > left) return { ok: false, message: `You can refund up to £${(left / 100).toFixed(2)} on this order.` };
     const lines = (i.lines ?? []).filter(l => l.qty > 0); for (const l of lines) { const k = o.lines.find(q => q.id === l.lineId); if (!k) return { ok: false, message: 'One of the returned items is not on this order.' }; if (l.qty > k.qty) return { ok: false, message: 'You cannot return more of an item than the order holds.' }; }
     o.refundedMinor += i.amountMinor; const full = o.refundedMinor >= o.totalMinor; o.payment = full ? 'refunded' : 'partially_refunded'; if (full) o.state = 'cancelled';
-    // Our fee on the refunded part always goes back (platform policy), so it is stated, not offered as a choice.
-    const fee = feeRefundMinor({ chargeMinor: o.totalMinor, feeMinor: feeMinor(o.totalMinor, 50), refundMinor: i.amountMinor, refundsReturnFee: true });
     let back = 0; if (i.restock) for (const l of lines) { const k = o.lines.find(q => q.id === l.lineId)!; const p = x.products.find(q => q.sku === k.sku); if (p) { p.onHand += l.qty; back += l.qty; const v = k.variantId ? findVariant(x, k.variantId) : null; if (v) { v.v.onHand += l.qty; syncProduct(x, v.p); } } }
     o.timeline.push({ at: new Date().toISOString(), text: `Refund of £${(i.amountMinor / 100).toFixed(2)} confirmed${i.reason ? ` (${i.reason})` : ''}.${back ? ` ${back} item${back > 1 ? 's' : ''} put back in stock.` : ''}` });
-    return { ok: true, message: `Refunded £${(i.amountMinor / 100).toFixed(2)} to ${o.customer.split(' ')[0]}. Our fee on it (£${(fee / 100).toFixed(2)}) is returned to you.${back ? ` ${back} item${back > 1 ? 's' : ''} back in stock.` : ''}` };
+    return { ok: true, message: `Refunded £${(i.amountMinor / 100).toFixed(2)} to ${o.customer.split(' ')[0]}. Stripe keeps its own processing fee.${back ? ` ${back} item${back > 1 ? 's' : ''} back in stock.` : ''}` };
   },
   async abandonedCheckouts() {
     const st = await state(); if (st === 'new') return { asOf: AS_OF, items: [], valueMinor: 0, anonymous: 0 };

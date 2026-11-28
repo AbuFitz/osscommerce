@@ -26,7 +26,7 @@ export class PaymentSessionResolver {
     if (!order) throw new PaymentError('There is no active order.');
     if (order.state !== 'ArrangingPayment') throw new PaymentError('The order is not ready for payment.');
     if (!order.shippingLines?.length) throw new PaymentError('Choose a delivery method first.');
-    const pi = await createPaymentIntentForOrder({ stripe: o.stripe, account: o.account, feeBp: o.feeBp, refundsReturnFee: o.refundsReturnFee }, { code: order.code, id: String(order.id), totalWithTaxMinor: order.totalWithTax, currency: order.currencyCode });
+    const pi = await createPaymentIntentForOrder({ stripe: o.stripe, account: o.account }, { code: order.code, id: String(order.id), totalWithTaxMinor: order.totalWithTax, currency: order.currencyCode });
     return { clientSecret: pi.clientSecret, paymentIntentId: pi.id, publishableKey: o.publishableKey, stripeAccount: o.account, amount: order.totalWithTax, currency: order.currencyCode.toLowerCase(), orderCode: order.code };
   }
 }
