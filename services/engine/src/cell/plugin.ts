@@ -1,6 +1,6 @@
 import { APP_INTERCEPTOR } from '@nestjs/core';
 import { TenantGuard } from './tenant-guard.ts';
-import { VendurePlugin, PluginCommonModule, Injector, TransactionalConnection, Order, RequestContext, ID } from '@vendure/core';
+import { LanguageCode, VendurePlugin, PluginCommonModule, Injector, TransactionalConnection, Order, RequestContext, ID } from '@vendure/core';
 import { OssOutbox } from './outbox-entity.ts';
 import { OutboxService } from './events.ts';
 import { OSS_CALCULATORS, deliveryZoneChecker } from './shipping.ts';
@@ -65,6 +65,8 @@ export interface CellPluginOptions { stripe: StripePort; sdk: Stripe; account: s
     config.customFields.ProductVariant = [...(config.customFields.ProductVariant ?? []), { name: 'weightGrams', type: 'int', defaultValue: 0, public: true, label: [{ languageCode: 'en' as any, value: 'Weight (grams)' }] }];
     config.customFields.Order = [...(config.customFields.Order ?? []),
       { name: 'ossPaymentState', type: 'string', defaultValue: 'pending', public: false, internal: true },
+      // Whether the shopper ticked "email me about offers" at checkout. Set by the storefront with setOrderCustomFields and read when the order is paid, so consent is recorded from the shopper's own action. Never pre-ticked.
+      { name: 'marketingConsent', type: 'boolean', nullable: true, public: true, label: [{ languageCode: LanguageCode.en, value: 'Agreed to marketing email' }] },
       { name: 'ossPaymentDetail', type: 'string', nullable: true, public: false, internal: true },
       { name: 'ossReview', type: 'string', nullable: true, public: false, internal: true }];
     return config;

@@ -19,6 +19,8 @@ export class Engine {
   async handleEvent(raw: unknown): Promise<Run[]> {
     const e = DomainEvent.parse(raw);
     await this.d.events.save(e);
+    // Agreeing to marketing is recorded the moment the shopper did it, so consent exists before any campaign could use it. A later withdrawal still wins (see ConsentPort.grant).
+    if (e.consent.marketing && e.consent.capturedAt && e.recipient.email) await this.d.consent.grant?.(e.storeId, e.recipient.email, new Date(e.consent.capturedAt), e.consent.source ?? 'checkout');
     const created: Run[] = [];
     for (const rule of await this.d.rules.rulesFor(e.storeId, e.type)) {
       if (!rule.enabled && rule.kind !== 'transactional') continue;           // transactional rules are always on

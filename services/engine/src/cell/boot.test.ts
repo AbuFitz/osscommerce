@@ -85,6 +85,18 @@ test('sweep recovers an event lost between commit and subscriber', async () => {
   const added = await svc.sweep(); assert.ok(added >= 1); assert.ok((await svc.outbox.due(Date.now(), 10)).some(r => r.event.type === 'order.paid')); assert.equal(await svc.sweep(), 0, 'idempotent');
 });
 
+test('marketing consent comes only from the shopper ticking the box, and it travels with the paid-order event', async () => {
+  const svc = server.app.get(OutboxService);
+  const checkout = async (email: string, tick: boolean | undefined) => {
+    const order = await toArrangingPayment(email);
+    if (tick !== undefined) assert.equal((await shopClient.query(g(`mutation($i: UpdateOrderInput!){ setOrderCustomFields(input:$i){ __typename } }`), { i: { customFields: { marketingConsent: tick } } })).setOrderCustomFields.__typename, 'Order');
+    const s = (await shopClient.query(g(`mutation{ createPaymentSession{ paymentIntentId } }`))).createPaymentSession; intents.get(s.paymentIntentId)!.status = 'succeeded'; assert.equal((await pay(s.paymentIntentId)).addPaymentToOrder.state, 'PaymentSettled');
+    await new Promise(r => setTimeout(r, 300)); return (await svc.outbox.due(Date.now(), 50)).map(r => r.event).find(e => e.type === 'order.paid' && e.data.orderCode === order.code)!;
+  };
+  const yes = await checkout('ticked@example.com', true); assert.equal(yes.consent.marketing, true); assert.equal(yes.consent.source, 'checkout'); assert.match(String(yes.consent.capturedAt), /^\d{4}-\d{2}-\d{2}T/); assert.equal(yes.recipient.email, 'ticked@example.com');
+  const no = await checkout('unticked@example.com', false); assert.deepEqual(no.consent, { marketing: false }); const never = await checkout('silent@example.com', undefined); assert.deepEqual(never.consent, { marketing: false }, 'not asked, not agreed');
+});
+
 const control = (body: object, sig?: string | null) => { const b = JSON.stringify(body); return fetch(`http://localhost:${testConfig.apiOptions.port}/control/checkout`, { method: 'POST', headers: { 'content-type': 'application/json', ...(sig === null ? {} : { 'oss-signature': sig ?? sign(CONTROL, b) }) }, body: b }); };
 test('control plane can block and re-allow checkout; unsigned, forged and out-of-order calls cannot', async () => {
   await toArrangingPayment('gate@example.com');

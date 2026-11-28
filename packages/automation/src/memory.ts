@@ -13,7 +13,11 @@ export class MemRuns implements RunStore { m = new Map<string, Run>(); keys = ne
   async update(storeId: string, id: string, patch: Partial<Run>) { const r = this.m.get(id); if (r && r.storeId === storeId) this.m.set(id, { ...r, ...patch }); }
   async countSent(storeId: string, ruleId: string, recipient: string, since: Date) { return [...this.m.values()].filter(r => r.storeId === storeId && r.ruleId === ruleId && r.recipient === recipient && r.status === 'sent' && new Date(r.updatedAt) >= since).length; }
   async countNonEssentialThisMonth(storeId: string, _month: string) { return [...this.m.values()].filter(r => r.storeId === storeId && r.kind !== 'transactional' && r.status === 'sent').length; } }
-export class MemConsent implements ConsentPort { yes = new Set<string>(); async hasMarketingConsent(s: string, e: string) { return this.yes.has(`${s}:${e}`); } }
+export class MemConsent implements ConsentPort {
+  yes = new Set<string>(); ledger: { key: string; granted: boolean; at: number }[] = [];
+  async hasMarketingConsent(s: string, e: string) { const last = this.ledger.filter(l => l.key === `${s}:${e}`).sort((a, b) => b.at - a.at)[0]; return last ? last.granted : this.yes.has(`${s}:${e}`); }
+  async grant(s: string, e: string, at: Date) { const key = `${s}:${e.toLowerCase()}`; if (this.ledger.some(l => l.key === key && l.at >= at.getTime())) return; this.ledger.push({ key, granted: true, at: at.getTime() }); }
+}
 export class MemSuppression implements SuppressionPort { set = new Set<string>(); async isSuppressed(s: string, e: string) { return this.set.has(`${s}:${e}`); } }
 export class MemState implements StatePort { done = new Set<string>(); cancelled = new Set<string>();
   async checkoutCompleted(s: string, id: string) { return this.done.has(`${s}:${id}`); } async orderCancelled(s: string, id: string) { return this.cancelled.has(`${s}:${id}`); } }

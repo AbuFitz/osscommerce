@@ -46,6 +46,9 @@ export class PgStores {
       const row = (await c.query('select granted from cp.marketing_consent where store_id=$1 and email=$2 order by occurred_at desc, id desc limit 1', [storeId, email.toLowerCase()])).rows[0];
       return row?.granted === true;
     }),
+    grant: (storeId: string, email: string, capturedAt: Date, source: string): Promise<void> => this.tx(storeId, async c => {
+      await c.query('insert into cp.marketing_consent(store_id,email,granted,source,occurred_at) select $1,$2,true,$3,$4 where not exists (select 1 from cp.marketing_consent where store_id=$1 and email=$2 and occurred_at >= $4)', [storeId, email.toLowerCase(), source.slice(0, 60), capturedAt.toISOString()]);
+    }),
     record: (storeId: string, email: string, granted: boolean, source: string): Promise<void> => this.tx(storeId, async c => { await c.query('insert into cp.marketing_consent(store_id,email,granted,source) values ($1,$2,$3,$4)', [storeId, email.toLowerCase(), granted, source]); }),
   };
 

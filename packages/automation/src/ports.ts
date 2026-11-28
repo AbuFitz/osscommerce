@@ -11,7 +11,11 @@ export interface RunStore {
   countSent(storeId: string, ruleId: string, recipient: string, since: Date): Promise<number>;
   countNonEssentialThisMonth(storeId: string, month: string): Promise<number>;
 }
-export interface ConsentPort { hasMarketingConsent(storeId: string, email: string): Promise<boolean> }
+export interface ConsentPort {
+  hasMarketingConsent(storeId: string, email: string): Promise<boolean>;
+  /** Records that a shopper agreed to marketing at `capturedAt`. Ignored when the ledger already holds anything at or after that moment (a later withdrawal must win, and a redelivered event must not repeat itself). */
+  grant?(storeId: string, email: string, capturedAt: Date, source: string): Promise<void>;
+}
 export interface SuppressionPort { isSuppressed(storeId: string, email: string): Promise<boolean> }
 export interface StatePort { checkoutCompleted(storeId: string, checkoutId: string): Promise<boolean>; orderCancelled(storeId: string, orderId: string): Promise<boolean> }
 export interface LimitsPort { automationRunsPerMonth(storeId: string): Promise<number>; quietHours(storeId: string): Promise<{ tz: string; from: number; to: number } | null> }

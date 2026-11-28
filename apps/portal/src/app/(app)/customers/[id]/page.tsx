@@ -26,6 +26,7 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
           <div className="row"><Avatar name={c.name} /><span className="t"><b>{c.name}</b><span>{c.email}</span></span></div>
           {c.phone && <p className="cphone"><Phone size={14} aria-hidden /><a href={`tel:${c.phone.replace(/\s/g, '')}`}>{c.phone}</a></p>}
           <p className="muted" style={{ margin: '10px 0 0', fontSize: 13 }}>Customer since {day(c.since)}</p>
+          <p className="muted" style={{ margin: '4px 0 0', fontSize: 13 }}>Marketing email: {c.marketing ? 'agreed' : 'not agreed'}</p>
           {c.addresses.length > 0 && <><h3 className="cah">Addresses</h3>{c.addresses.map(a => <p key={a} className="muted" style={{ margin: '0 0 6px', fontSize: 13.5 }}>{a}</p>)}</>}</section>
         <section className="w" aria-labelledby="cn"><h2 id="cn" style={{ marginBottom: 12 }}>Notes</h2><CustomerNotes id={c.id} notes={c.notes} /></section>
         {trade && (me.kind === 'owner' || me.kind === 'manager') && <section className="w" aria-labelledby="ctr"><h2 id="ctr" style={{ marginBottom: 12 }}>Trade pricing</h2><TradeToggle id={c.id} member={trade.members.some(m => m.id === c.id)} enabled={trade.enabled} /></section>}

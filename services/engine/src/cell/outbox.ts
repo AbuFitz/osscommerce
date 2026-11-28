@@ -10,6 +10,7 @@ export interface OutboxStore { add(e: OutboxEvent): Promise<void>; due(now: numb
 interface OrderSnapshot {
   code: string; total: number; totalWithTax: number; subTotalWithTax: number; shippingWithTax: number; currencyCode: string; orderPlacedAt?: Date | null;
   customer?: { emailAddress?: string; firstName?: string; lastName?: string } | null;
+  customFields?: { marketingConsent?: boolean | null } | null;
   shippingAddress?: { fullName?: string; company?: string; streetLine1?: string; streetLine2?: string; city?: string; province?: string; postalCode?: string; country?: string } | null;
   lines: { quantity: number; discountedUnitPriceWithTax: number; productVariant?: { name?: string } | null }[];
   fulfillments?: { state?: string; trackingCode?: string; method?: string }[];
@@ -31,7 +32,7 @@ export function fromOrderState(storeId: string, o: OrderSnapshot, to: string, ev
   const customerName = [o.customer?.firstName, o.customer?.lastName].filter(Boolean).join(' ') || o.shippingAddress?.fullName || '';
   const fulfillment = o.fulfillments?.find(f => f.state === 'Shipped') ?? o.fulfillments?.[0];
   return { id: `${storeId}:${o.code}:${to}:${eventSeq}`.padEnd(8, '_'), storeId, type, occurredAt: now.toISOString(), subject: { orderId: o.code },
-    recipient: { email: o.customer?.emailAddress, name: customerName }, consent: { marketing: false }, data: {
+    recipient: { email: o.customer?.emailAddress, name: customerName }, consent: o.customFields?.marketingConsent === true ? { marketing: true, capturedAt: (o.orderPlacedAt ?? now).toISOString(), source: 'checkout' } : { marketing: false }, data: {
       orderCode: o.code, placedAt: o.orderPlacedAt?.toISOString(), customerName,
       lines: o.lines.map(line => ({ title: line.productVariant?.name ?? '', quantity: line.quantity, unitMinor: line.discountedUnitPriceWithTax })),
       subtotalMinor: o.subTotalWithTax, shippingMinor: o.shippingWithTax, vatMinor: Math.max(0, o.totalWithTax - o.total),

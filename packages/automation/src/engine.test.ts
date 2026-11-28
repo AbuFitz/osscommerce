@@ -111,3 +111,16 @@ test('policy: backoff schedule and stable, case-insensitive idempotency keys', (
 test('tenant isolation: a rule from another store never fires', async () => {
   const t = setup([base({ storeId: 'other' })]); assert.equal((await t.engine.handleEvent(ev())).length, 0);
 });
+
+test('consent given at checkout is recorded when the event arrives, once, and a later withdrawal wins', async () => {
+  const { MemConsent } = await import('./memory.ts'); const consent = new MemConsent();
+  const e = (id: string, at: string, marketing = true) => ({ id, storeId: 's1', type: 'order.paid' as const, occurredAt: at, subject: {}, recipient: { email: 'Pat@Example.com' }, consent: { marketing, capturedAt: at, source: 'checkout' }, data: {} });
+  const eng = new (await import('./engine.ts')).Engine({ rules: { rulesFor: async () => [], rule: async () => null }, events: { save: async () => {}, get: async () => null } as any, runs: {} as any, consent, suppression: {} as any, state: {} as any, limits: {} as any, sender: {} as any, scheduler: {} as any, clock: { now: () => new Date() }, newId: () => 'x', unsubscribeUrl: () => '' } as any);
+  assert.equal(await consent.hasMarketingConsent('s1', 'pat@example.com'), false, 'no consent until it is given');
+  await eng.handleEvent(e('evt-0001', '2026-11-01T10:00:00.000Z')); assert.equal(await consent.hasMarketingConsent('s1', 'pat@example.com'), true, 'recorded, whatever the case of the address');
+  await eng.handleEvent(e('evt-0001', '2026-11-01T10:00:00.000Z')); assert.equal(consent.ledger.length, 1, 'a redelivered event adds nothing');
+  consent.ledger.push({ key: 's1:pat@example.com', granted: false, at: Date.parse('2026-11-05T10:00:00Z') });     // they unsubscribed later
+  await eng.handleEvent(e('evt-0001', '2026-11-01T10:00:00.000Z')); assert.equal(await consent.hasMarketingConsent('s1', 'pat@example.com'), false, 'an old event cannot undo a later withdrawal');
+  await eng.handleEvent(e('evt-0002', '2026-11-09T10:00:00.000Z')); assert.equal(await consent.hasMarketingConsent('s1', 'pat@example.com'), true, 'a fresh opt-in after the withdrawal counts');
+  const before = consent.ledger.length; await eng.handleEvent(e('evt-0003', '2026-11-10T10:00:00.000Z', false)); assert.equal(consent.ledger.length, before, 'not agreeing records nothing');
+});

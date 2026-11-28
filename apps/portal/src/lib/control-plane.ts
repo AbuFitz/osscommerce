@@ -38,6 +38,8 @@ export interface ControlPlanePort {
   checkDomain(storeId: string): Promise<{ ok: boolean; message: string; record?: { type: string; name: string; value: string } }>;
   legalPages(storeId: string): Promise<LegalPage[]>;
   saveLegal(storeId: string, slug: LegalPage['slug'], body: string, publish: boolean): Promise<{ ok: boolean; message: string }>;
+  /** Which of these addresses currently agree to marketing email, from the consent ledger. */
+  marketingConsent(storeId: string, emails: string[]): Promise<Set<string>>;
   menus(storeId: string): Promise<MenuView[]>;
   saveMenu(storeId: string, key: string, items: MenuItem[], publish: boolean): Promise<{ ok: boolean; message: string }>;
   sitePages(storeId: string): Promise<SitePage[]>;
@@ -320,6 +322,10 @@ export class PgControlPlane implements ControlPlanePort {
     });
   }
 
+  marketingConsent(storeId: string, emails: string[]) {
+    const list = [...new Set(emails.map(e => e.trim().toLowerCase()).filter(Boolean))].slice(0, 5000); if (!list.length) return Promise.resolve(new Set<string>());
+    return this.tx(storeId, async client => new Set<string>((await client.query(`select email from (select distinct on (email) email, granted from cp.marketing_consent where store_id=$1 and email = any($2::text[]) order by email, occurred_at desc, id desc) latest where granted`, [storeId, list])).rows.map((r: { email: string }) => r.email)));
+  }
   menus(storeId: string) {
     return this.tx(storeId, async client => menusFromRows((await client.query(`select distinct on(entry) entry,body,published_at,created_at from cp.content_revisions where store_id=$1 and entry=any($2::text[]) order by entry,revision desc`, [storeId, ['menu/header', 'menu/footer']])).rows));
   }
