@@ -1,3 +1,5 @@
+import { monthKey } from './policy.ts';
+import type { CampaignStore } from './campaigns.ts';
 import type { Pool, PoolClient } from 'pg';
 import type { DomainEvent, EventType, Rule, Run } from './model.ts';
 import type { EventStore, RuleStore, RunStore, SuppressionPort } from './ports.ts';
@@ -39,6 +41,23 @@ export class PgStores {
   suppression: SuppressionPort & { add(storeId: string, email: string, reason: 'bounce' | 'complaint' | 'unsubscribe' | 'manual'): Promise<void> } = {
     isSuppressed: (storeId, email) => this.tx(storeId, async c => (await c.query('select 1 from cp.email_suppressions where store_id = $1 and email = $2', [storeId, email.toLowerCase()])).rowCount === 1),
     add: (storeId, email, reason) => this.tx(storeId, async c => { await c.query('insert into cp.email_suppressions (store_id, email, reason) values ($1,$2,$3) on conflict do nothing', [storeId, email.toLowerCase(), reason]); }),
+  };
+
+  /** Campaign dispatch. The worker finds waiting work across stores through one narrow function, then works inside each store's own scope. */
+  campaigns: CampaignStore = {
+    waiting: async () => (await this.pool.query('select store_id, id from cp.waiting_campaigns()')).rows.map((r: { store_id: string; id: string }) => ({ storeId: r.store_id, id: r.id })),
+    load: (storeId, id) => this.tx(storeId, async c => { const r = (await c.query('select id,name,subject,preheader,body,cta_label,cta_url,status from cp.campaigns where store_id=$1 and id=$2', [storeId, id])).rows[0]; return r ? { id: r.id, name: r.name, subject: r.subject, preheader: r.preheader, body: r.body, ctaLabel: r.cta_label, ctaUrl: r.cta_url, status: r.status } : null; }),
+    claim: (storeId, id) => this.tx(storeId, async c => ((await c.query(`update cp.campaigns set status='sending' where store_id=$1 and id=$2 and status in ('queued','sending')`, [storeId, id])).rowCount ?? 0) > 0),
+    pending: (storeId, id, limit) => this.tx(storeId, async c => (await c.query(`select email, name from cp.campaign_recipients where campaign_id=$1 and status='pending' order by email limit $2`, [id, limit])).rows),
+    mark: (storeId, id, email, status, reason) => this.tx(storeId, async c => {
+      const r = await c.query(`update cp.campaign_recipients set status=$3, reason=$4, sent_at = case when $3='sent' then now() else null end where campaign_id=$1 and email=$2 and status='pending'`, [id, email.toLowerCase(), status, reason ?? null]);
+      if (r.rowCount) await c.query(status === 'sent' ? `update cp.campaigns set sent = sent + 1 where id=$1` : `update cp.campaigns set skipped = skipped + 1 where id=$1`, [id]);
+    }),
+    finish: (storeId, id) => this.tx(storeId, async c => {
+      const left = Number((await c.query(`select count(*) n from cp.campaign_recipients where campaign_id=$1 and status='pending'`, [id])).rows[0].n); if (left > 0) return { done: false };
+      await c.query(`update cp.campaigns set status='sent', finished_at=now() where store_id=$1 and id=$2 and status='sending'`, [storeId, id]); return { done: true };
+    }),
+    sentThisMonth: (storeId) => this.tx(storeId, async c => Number((await c.query(`select count(*) n from cp.campaign_recipients where store_id=$1 and status='sent' and sent_at >= date_trunc('month', now())`, [storeId])).rows[0].n) + await this.runs.countNonEssentialThisMonth(storeId, monthKey(new Date()))),
   };
 
   consent = {

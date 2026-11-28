@@ -23,12 +23,17 @@ export interface Order {
 }
 export interface Product { id: string; imageUrl?: string; title: string; status: 'draft' | 'published' | 'archived'; sku: string; priceMinor: number; onHand: number; allocated: number; threshold: number; variants: number }
 export interface Customer { id: string; name: string; email: string; orders: number; spentMinor: number; lastOrder: string; marketing: boolean }
-import type { SegmentDefinition } from '@oss-commerce/contracts';
+import type { CampaignAudience, SegmentDefinition } from '@oss-commerce/contracts';
 /** A customer segment the merchant saved: a name and rules. Who is in it is worked out from orders each time it is shown. */
 export interface SavedSegment { id: string; name: string; definition: SegmentDefinition }
 /** Trade (wholesale) pricing: a percentage off for customers marked as trade. Shoppers' catalogue prices do not change; trade customers see the reduction in their basket. */
 export interface TradePricing { percent: number; enabled: boolean; members: { id: string; name: string; email: string }[] }
 export interface VisitorStats { visitors: number; pageviews: number; funnel: { visited: number; viewedProduct: number; addedToCart: number; startedCheckout: number; purchased: number }; pages: { label: string; count: number }[]; sources: { label: string; count: number }[]; devices: { label: string; count: number }[]; daily: { day: string; visitors: number; pageviews: number }[] }
+export type CampaignStatus = 'draft' | 'queued' | 'sending' | 'sent' | 'cancelled';
+export interface Campaign { id: string; name: string; subject: string; preheader: string; body: string; ctaLabel: string; ctaUrl: string; audience: CampaignAudience; status: CampaignStatus; recipients: number; sent: number; skipped: number; createdAt: string; queuedAt?: string; finishedAt?: string }
+export interface CampaignInput { id?: string; name: string; subject: string; preheader: string; body: string; ctaLabel: string; ctaUrl: string; audience: CampaignAudience }
+/** How many people a campaign to this audience would reach right now. Only customers who agreed to marketing email are ever included. */
+export interface AudiencePreview { reach: number; inSegment: number; withoutConsent: number }
 export type ReviewStatus = 'pending' | 'approved' | 'rejected';
 export interface Review { id: string; productId: string; productName: string; rating: number; title: string; body: string; authorName: string; email: string; verified: boolean; status: ReviewStatus; reply?: string; at: string }
 export interface ReviewPage { items: Review[]; total: number; pending: number }
@@ -165,6 +170,14 @@ export interface CommerceGateway {
   customerSegments(): Promise<SavedSegment[]>;
   /** Visitors to the storefront over the last `days` days. Counted without cookies and without keeping anything about a person. */
   visitorStats(days: number): Promise<VisitorStats>;
+  campaigns(): Promise<Campaign[]>;
+  campaign(id: string): Promise<Campaign | null>;
+  saveCampaign(i: CampaignInput): Promise<MutationResult>;
+  deleteCampaign(id: string): Promise<MutationResult>;
+  audiencePreview(a: CampaignAudience): Promise<AudiencePreview>;
+  /** Queues a draft for everyone it reaches. It cannot be edited afterwards. Consent is checked again per person when each email goes out. */
+  sendCampaign(id: string): Promise<MutationResult>;
+  cancelCampaign(id: string): Promise<MutationResult>;
   tradePricing(): Promise<TradePricing>;
   saveTradePricing(percent: number, enabled: boolean): Promise<MutationResult>;
   setTradeCustomer(customerId: string, member: boolean): Promise<MutationResult>;

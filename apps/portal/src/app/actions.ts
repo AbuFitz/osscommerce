@@ -1,8 +1,8 @@
 'use server';
 import { revalidatePath } from 'next/cache';
-import type { SegmentDefinition } from '@oss-commerce/contracts';
+import type { CampaignAudience, SegmentDefinition } from '@oss-commerce/contracts';
 import { gateway } from '@/lib/gateway-instance';
-import type { OrderEditApply, OrderEditInput, StockSettings, VariantStockAdjust, ManualOrderInput, CustomerProfile, CollectionInput, DiscountInput, ImageUpload, ProductEdit, OptionGroup, VariantInput, NewProduct, NewDiscount, ZoneInput, StockAdjust, MutationResult, RefundInput, Member, LegalPage, ServiceRequest, EmailSettings, Preferences } from '@/lib/gateway';
+import type { CampaignInput, OrderEditApply, OrderEditInput, StockSettings, VariantStockAdjust, ManualOrderInput, CustomerProfile, CollectionInput, DiscountInput, ImageUpload, ProductEdit, OptionGroup, VariantInput, NewProduct, NewDiscount, ZoneInput, StockAdjust, MutationResult, RefundInput, Member, LegalPage, ServiceRequest, EmailSettings, Preferences } from '@/lib/gateway';
 
 /** Every mutation passes through here: one place to add session, membership, operation and audit checks. */
 async function run(fn: () => Promise<MutationResult>, paths: string[]): Promise<MutationResult> {
@@ -217,3 +217,9 @@ export async function deleteSitePageAction(slug: string) { return run(() => gate
 
 export async function saveTradePricingAction(percent: number, enabled: boolean) { return run(() => gateway().saveTradePricing(percent, enabled), ['/customers', '/discounts']); }
 export async function setTradeCustomerAction(customerId: string, member: boolean) { return run(() => gateway().setTradeCustomer(customerId, member), ['/customers', `/customers/${customerId}`]); }
+
+export async function saveCampaignAction(i: CampaignInput) { return run(() => gateway().saveCampaign(i), ['/campaigns']); }
+export async function deleteCampaignAction(id: string) { return run(() => gateway().deleteCampaign(id), ['/campaigns']); }
+export async function sendCampaignAction(id: string) { return run(() => gateway().sendCampaign(id), ['/campaigns', `/campaigns/${id}`]); }
+export async function cancelCampaignAction(id: string) { return run(() => gateway().cancelCampaign(id), ['/campaigns', `/campaigns/${id}`]); }
+export async function audiencePreviewAction(a: CampaignAudience) { return gateway().audiencePreview(a); }

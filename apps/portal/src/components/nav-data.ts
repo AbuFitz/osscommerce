@@ -1,4 +1,4 @@
-import { Home, Inbox, Tag, Boxes, Users, Percent, BarChart3, Store, Settings, LayoutGrid, Globe, FileText, LifeBuoy, Workflow, PenLine, Layers, Star } from 'lucide-react';
+import { Home, Inbox, Tag, Boxes, Users, Percent, BarChart3, Store, Settings, LayoutGrid, Globe, FileText, LifeBuoy, Workflow, PenLine, Layers, Star, Mail } from 'lucide-react';
 
 export type NavItem = { href: string; label: string; icon: React.ComponentType<{ size?: number; 'aria-hidden'?: boolean }> };
 export const commerce: NavItem[] = [
@@ -11,6 +11,7 @@ export const commerce: NavItem[] = [
   { href: '/customers', label: 'Customers', icon: Users },
   { href: '/discounts', label: 'Discounts', icon: Percent },
   { href: '/analytics', label: 'Analytics', icon: BarChart3 },
+  { href: '/campaigns', label: 'Campaigns', icon: Mail },
   { href: '/automations', label: 'Automations', icon: Workflow },
   { href: '/storefront', label: 'Storefront', icon: Store },
   { href: '/content', label: 'Content', icon: PenLine },
@@ -22,7 +23,7 @@ const by = (h: string) => commerce.find(c => c.href === h)!;
 export const GROUPS: { label?: string; items: NavItem[] }[] = [
   { items: [by('/')] },
   { label: 'Sell', items: [by('/orders'), by('/products'), by('/collections'), by('/reviews'), by('/inventory'), by('/customers')] },
-  { label: 'Grow', items: [by('/discounts'), by('/analytics'), by('/automations')] },
+  { label: 'Grow', items: [by('/discounts'), by('/campaigns'), by('/analytics'), by('/automations')] },
   { label: 'Website', items: [by('/storefront'), by('/content')] },
 ];
 /** Pinned to the bottom of the menu, in this order: help, settings, then the profile menu (plan and billing, team, preferences). */

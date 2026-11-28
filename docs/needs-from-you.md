@@ -4,7 +4,7 @@ Everything else is built and tested. Each row is an account, a choice or a setti
 
 | # | What | Why it matters | How (short) | When it's done, say |
 |---|---|---|---|---|
-| 1 | **Resend** (email) | Staff invitations, password resets, order emails, and campaigns all need it. | `docs/deploy/resend-setup.md` (ten steps) | "Resend is set up" |
+| 1 | **Resend** (email) | Staff invitations, password resets, order emails, and campaigns all need it. Queued campaigns wait until the worker is running with Resend. | `docs/deploy/resend-setup.md` (ten steps) | "Resend is set up" |
 | 2 | **Stripe** (payments) | Checkout, payouts, merchant Connect, platform billing, subscriptions. Sandbox first. | Create the account, then I ask for the keys through the secure credential form | "Stripe sandbox is ready" |
 | 3 | **Control plane database** | The portal's Preferences, payment setup, content, pages and menus, and enquiries need it. | A paid Postgres project; apply migrations through `0019` (they now apply cleanly from empty) | "Control plane is ready" |
 | 4 | **Portal address** (`PORTAL_URL`) and **gateway deploy** | Emailed links need somewhere to point; reviews and visit counts reach storefronts only through the gateway. | Set `PORTAL_URL` on each engine; redeploy `apps/gateway` | "Portal and gateway are deployed" |

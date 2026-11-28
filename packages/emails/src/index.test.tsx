@@ -17,3 +17,10 @@ test('merchant edits apply to subject and intro but cannot remove order data', a
   assert.equal(r.subject, 'Thanks!'); assert.ok(r.html.includes('We love you.')); assert.ok(r.html.includes('£74.95'));
 });
 test('transactional email is labelled as not marketing and has no unsubscribe link', async () => { const r = await renderTemplate('order_dispatched', brand, SAMPLE_ORDER); assert.ok(r.text.includes('not marketing')); assert.ok(!/unsubscribe/i.test(r.html)); });
+
+test('a campaign email keeps the merchant\'s words as text, shows one button, and always carries an unsubscribe link', async () => {
+  const { renderCampaignEmail } = await import('./index.tsx');
+  const r = await renderCampaignEmail({ shopName: 'Kiln & Thread', accent: '#4f46e5', supportEmail: 's@k.test' }, { subject: 'Winter offers', preheader: 'Small batch', body: 'Hello <b>there</b>,\n\nOffers start today.\nSee you soon.', ctaLabel: 'Shop now', ctaUrl: 'https://k.test/sale', unsubscribeUrl: 'https://worker.test/unsubscribe?t=abc' });
+  assert.equal(r.subject, 'Winter offers'); assert.ok(!r.html.includes('<b>there</b>'), 'markup typed by the merchant is text, not HTML'); assert.match(r.html, /&lt;b&gt;there&lt;\/b&gt;/); assert.match(r.html, /href="https:\/\/k\.test\/sale"/); assert.match(r.html, /href="https:\/\/worker\.test\/unsubscribe\?t=abc"/); assert.match(r.text, /Unsubscribe/i); assert.match(r.text, /agreed to hear from Kiln & Thread/);
+  const plain = await renderCampaignEmail({ shopName: 'K', accent: '#000', supportEmail: 's@k.test' }, { subject: 's', body: 'Just words', unsubscribeUrl: 'https://u.test/x' }); assert.ok(!/<a [^>]*background/.test(plain.html) && !plain.html.includes('Shop now'), 'no button when none was asked for');
+});

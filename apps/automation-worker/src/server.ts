@@ -2,7 +2,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import { randomUUID } from 'node:crypto';
 import { Pool } from 'pg';
 import { PgBoss } from 'pg-boss';
-import { Engine, PgBossScheduler, PgStores, ResendSender, commerceEmailPreparer, createResendClient, createUnsubscribeToken, handleIngest, handleResendWebhook, parseUnsubscribeToken, startWorker, type Deps } from '@oss-commerce/automation';
+import { Engine, PgBossScheduler, PgStores, ResendSender, commerceEmailPreparer, createResendClient, createUnsubscribeToken, dispatchWaiting, handleIngest, handleResendWebhook, parseUnsubscribeToken, startWorker, type Deps } from '@oss-commerce/automation';
 import { loadConfig } from './config.ts';
 
 const MAX_BODY = 1024 * 1024;
@@ -29,6 +29,9 @@ export async function start() {
     unsubscribeUrl: (storeId, email) => `${cfg.PUBLIC_BASE_URL}/unsubscribe?t=${createUnsubscribeToken(cfg.UNSUBSCRIBE_SECRET, storeId, email)}`,
   };
   const engine = new Engine(deps); await startWorker(boss, engine);
+  // Campaigns: every thirty seconds, send whatever is queued. One pass at a time, so slow sends never stack up; a failure is logged and the next pass tries again.
+  const campaignDeps = { store: stores.campaigns, consent: stores.consent, suppression: stores.suppression, limits: stores.limits, sender, clock: deps.clock, unsubscribeUrl: deps.unsubscribeUrl };
+  let campaignBusy = false; const campaignTimer = setInterval(() => { if (campaignBusy) return; campaignBusy = true; void dispatchWaiting(campaignDeps).catch(error => console.error('campaign_pass_failed', error instanceof Error ? error.name : 'unknown')).finally(() => { campaignBusy = false; }); }, 30_000); campaignTimer.unref();
   const resendClient = createResendClient(cfg.RESEND_API_KEY); let stopping = false;
   const server = createServer(async (req, res) => {
     try {
@@ -58,7 +61,7 @@ export async function start() {
     } catch (error) { const status = typeof error === 'object' && error && 'status' in error ? Number(error.status) : 503; console.error('automation_request_failed', error instanceof Error ? error.name : 'unknown'); return json(res, status, { error: status === 413 ? 'payload too large' : 'temporarily unavailable' }); }
   });
   await new Promise<void>((resolve, reject) => { server.once('error', reject); server.listen(cfg.PORT, resolve); });
-  const stop = async () => { if (stopping) return; stopping = true; await new Promise<void>(resolve => server.close(() => resolve())); await boss.stop({ graceful: true, timeout: 30_000 }).catch(() => {}); await Promise.all([runtime.end(), queueProbe.end()]); };
+  const stop = async () => { if (stopping) return; stopping = true; clearInterval(campaignTimer); await new Promise<void>(resolve => server.close(() => resolve())); await boss.stop({ graceful: true, timeout: 30_000 }).catch(() => {}); await Promise.all([runtime.end(), queueProbe.end()]); };
   process.once('SIGTERM', () => { void stop(); }); process.once('SIGINT', () => { void stop(); });
   console.log(`automation_worker_listening port=${cfg.PORT}`);
   return { server, stop };

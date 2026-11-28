@@ -22,7 +22,7 @@ export const TEMPLATES: { id: TemplateId; label: string; audience: 'customer' | 
 ];
 
 const font = 'Inter, -apple-system, Segoe UI, Helvetica, Arial, sans-serif';
-function Frame({ brand, preheader, children, about = 'order' }: { brand: Brand; preheader: string; children: React.ReactNode; about?: 'order' | 'account' }) {
+function Frame({ brand, preheader, children, about = 'order', unsubscribeUrl }: { brand: Brand; preheader: string; children: React.ReactNode; about?: 'order' | 'account' | 'marketing'; unsubscribeUrl?: string }) {
   return (
     <Html lang="en-GB"><Head /><Preview>{preheader}</Preview>
       <Body style={{ margin: 0, background: '#f4f3ee', fontFamily: font, color: '#16210f' }}>
@@ -32,7 +32,7 @@ function Frame({ brand, preheader, children, about = 'order' }: { brand: Brand; 
           <Section style={{ padding: '20px 8px 0', color: '#6b705f', fontSize: 12, lineHeight: '18px' }}>
             {brand.footer && <Text style={{ margin: '0 0 8px' }}>{brand.footer}</Text>}
             <Text style={{ margin: 0 }}>Questions? Reply or write to <Link href={`mailto:${brand.supportEmail}`} style={{ color: '#6b705f' }}>{brand.supportEmail}</Link>.{brand.address ? ` ${brand.address}` : ''}</Text>
-            <Text style={{ margin: '8px 0 0' }}>{about === 'account' ? 'This is a service email about your account. It is not marketing.' : 'This is a service email about your order. It is not marketing.'}</Text>
+            <Text style={{ margin: '8px 0 0' }}>{about === 'marketing' ? <>You are getting this because you agreed to hear from {brand.shopName}. <Link href={unsubscribeUrl ?? '#'} style={{ color: '#6b705f' }}>Unsubscribe</Link> at any time.</> : about === 'account' ? 'This is a service email about your account. It is not marketing.' : 'This is a service email about your order. It is not marketing.'}</Text>
           </Section>
         </Container>
       </Body></Html>
@@ -91,4 +91,14 @@ export async function renderAccountEmail(id: AccountTemplateId, d: AccountData, 
   const el = (<Frame brand={{ ...brand, footer: undefined }} about="account" preheader={c.title}><H>{c.title}</H><P>{c.intro(d)}</P><Cta href={d.actionUrl} brand={brand}>{c.button}</Cta>
     <Text style={{ margin: '18px 0 0', fontSize: 12, color: '#6b705f', lineHeight: '18px' }}>If the button does not work, copy this address into your browser:<br />{d.actionUrl}</Text></Frame>);
   return { subject: c.subject(d), html: await render(el), text: await render(el, { plainText: true }) };
+}
+
+/** A marketing email from a merchant to people who agreed to hear from them. Plain paragraphs, one optional button, and always a visible unsubscribe link. */
+export interface CampaignData { subject: string; preheader?: string; body: string; ctaLabel?: string; ctaUrl?: string; unsubscribeUrl: string }
+export const campaignParagraphs = (body: string) => body.replace(/\r\n/g, '\n').trim().split(/\n{2,}/).map(p => p.trim()).filter(Boolean);
+export async function renderCampaignEmail(brand: Brand, d: CampaignData): Promise<Rendered> {
+  const el = (<Frame brand={brand} about="marketing" unsubscribeUrl={d.unsubscribeUrl} preheader={d.preheader || d.subject}>
+    {campaignParagraphs(d.body).map((p, i) => <P key={i}>{p.split('\n').flatMap((l, k) => (k ? [<br key={`b${k}`} />, l] : [l]))}</P>)}
+    {d.ctaLabel && d.ctaUrl && <Cta href={d.ctaUrl} brand={brand}>{d.ctaLabel}</Cta>}</Frame>);
+  return { subject: d.subject, html: await render(el), text: await render(el, { plainText: true }) };
 }

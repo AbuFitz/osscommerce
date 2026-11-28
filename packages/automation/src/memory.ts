@@ -28,3 +28,17 @@ export class MemSender implements Sender { sent: SendRequest[] = []; failures: (
 export class MemScheduler implements Scheduler { jobs: ScheduledJob[] = [];
   async schedule(job: ScheduledJob) { this.jobs.push(job); } }
 export class FakeClock implements Clock { constructor(public t = new Date('2026-11-14T12:00:00Z')) {} now() { return new Date(this.t); } advance(ms: number) { this.t = new Date(this.t.getTime() + ms); } }
+
+/** In-memory campaign store for tests. Same contract as the Postgres one. */
+import type { CampaignJob, CampaignRecipient, CampaignStore } from './campaigns.ts';
+export class MemCampaigns implements CampaignStore {
+  campaigns = new Map<string, CampaignJob & { storeId: string }>(); recipients = new Map<string, { storeId: string; email: string; name: string; status: 'pending' | 'sent' | 'skipped' | 'failed'; reason?: string }[]>(); month = 0;
+  add(storeId: string, c: Omit<CampaignJob, 'status'> & { status?: CampaignJob['status'] }, who: CampaignRecipient[]) { this.campaigns.set(c.id, { status: 'queued', ...c, storeId }); this.recipients.set(c.id, who.map(w => ({ storeId, email: w.email.toLowerCase(), name: w.name, status: 'pending' as const }))); }
+  async waiting() { return [...this.campaigns.values()].filter(c => c.status === 'queued' || c.status === 'sending').map(c => ({ storeId: c.storeId, id: c.id })); }
+  async load(storeId: string, id: string) { const c = this.campaigns.get(id); return c && c.storeId === storeId ? c : null; }
+  async claim(storeId: string, id: string) { const c = this.campaigns.get(id); if (!c || c.storeId !== storeId || (c.status !== 'queued' && c.status !== 'sending')) return false; c.status = 'sending'; return true; }
+  async pending(_s: string, id: string, limit: number) { return (this.recipients.get(id) ?? []).filter(r => r.status === 'pending').slice(0, limit).map(r => ({ email: r.email, name: r.name })); }
+  async mark(_s: string, id: string, email: string, status: 'sent' | 'skipped' | 'failed', reason?: string) { const r = (this.recipients.get(id) ?? []).find(x => x.email === email); if (r) { r.status = status; r.reason = reason; } if (status === 'sent') this.month++; }
+  async finish(_s: string, id: string) { const c = this.campaigns.get(id)!; const left = (this.recipients.get(id) ?? []).some(r => r.status === 'pending'); if (!left && c.status === 'sending') c.status = 'sent'; return { done: !left }; }
+  async sentThisMonth() { return this.month; }
+}

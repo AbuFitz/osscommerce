@@ -1,4 +1,4 @@
-import { renderAccountEmail, renderTemplate, type Brand, type Editable, type OrderData, type TemplateId } from '@oss-commerce/emails';
+import { renderAccountEmail, renderCampaignEmail, renderTemplate, type Brand, type Editable, type OrderData, type TemplateId } from '@oss-commerce/emails';
 import { z } from 'zod';
 import { PermanentError } from './model.ts';
 import type { SendRequest } from './ports.ts';
@@ -48,11 +48,20 @@ function placed(value: string): string {
 /** Converts immutable commerce-event data into the shared React Email templates. No values are invented. */
 /** The sender for emails about a person's own account (invitations, password resets). These come from the platform, not from a shop. */
 export interface PlatformEmailProfile { fromName: string; fromEmail: string; replyTo?: string }
+const CampaignPayload = z.object({ campaignId: z.string().min(1).max(80), subject: z.string().min(1).max(150), preheader: z.string().max(200).default(''), body: z.string().min(1).max(8000), ctaLabel: z.string().max(40).default(''), ctaUrl: z.string().max(500).default(''), unsubscribeUrl: z.string().url().max(2000) });
 const AccountTemplate = z.enum(['staff_invite', 'staff_password_reset']);
 const AccountPayload = z.object({ name: z.string().min(1).max(200), actionUrl: z.string().url().max(500), validHours: z.number().positive().max(24 * 30), role: z.string().max(60).optional(), invitedBy: z.string().max(200).optional() });
 
 export function commerceEmailPreparer(profileFor: (storeId: string) => Promise<CommerceEmailProfile | null>, platform?: PlatformEmailProfile) {
   return async (request: SendRequest): Promise<PreparedEmail> => {
+    if (request.template === 'campaign') {
+      const d = CampaignPayload.safeParse(request.data); if (!d.success) throw new PermanentError('Campaign event does not contain a complete message');
+      if (d.data.ctaUrl && !/^https:\/\//.test(d.data.ctaUrl)) throw new PermanentError('Campaign button link must be secure');
+      const profile = await profileFor(request.storeId); if (!profile) throw new PermanentError('Store email profile is not configured');
+      const fromEmail = z.string().email().safeParse(profile.fromEmail); const replyTo = profile.replyTo ? z.string().email().safeParse(profile.replyTo) : null; if (!fromEmail.success || (replyTo && !replyTo.success)) throw new PermanentError('Store email sender is invalid');
+      const rendered = await renderCampaignEmail(profile.brand, { subject: d.data.subject, preheader: d.data.preheader, body: d.data.body, ctaLabel: d.data.ctaLabel, ctaUrl: d.data.ctaUrl, unsubscribeUrl: d.data.unsubscribeUrl });
+      return { from: `${safeName(profile.fromName || profile.brand.shopName)} <${fromEmail.data}>`, replyTo: replyTo?.success ? replyTo.data : undefined, subject: rendered.subject, html: rendered.html, text: rendered.text };
+    }
     const account = AccountTemplate.safeParse(request.template);
     if (account.success) {
       if (!platform) throw new PermanentError('Platform email sender is not configured');

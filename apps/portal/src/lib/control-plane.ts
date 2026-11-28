@@ -1,12 +1,14 @@
 import 'server-only';
 import { Pool, type PoolClient } from 'pg';
-import type { AccessGrant, Automation, AutomationRun, Billing, ContentView, EmailSettings, LegalPage, PaymentSetup, Preferences, Readiness, ServiceRequest, StorefrontView } from './gateway';
+import type { Campaign, CampaignInput, AccessGrant, Automation, AutomationRun, Billing, ContentView, EmailSettings, LegalPage, PaymentSetup, Preferences, Readiness, ServiceRequest, StorefrontView } from './gateway';
 import { GATE_COPY, LAUNCH_GATES } from './gateway';
 import { LAUNCH_PLAN, type StoreRecord } from '@oss-commerce/contracts';
 import { automationOutcome, grantTransition, paymentView, platformBillingView, portalPublicBaseUrl, stripeBillingSecret, stripeOnboardingConfig } from './control-plane-mapping';
 import { liveBilling, liveConnect, type BillingPort, type ConnectPort } from '@oss-commerce/payments';
 import { isUuid, serviceRequestView, validateServiceRequest } from './service-requests';
 import { legalPagesFromRows, validateLegalBody } from './legal-content';
+import { randomUUID } from 'node:crypto';
+import { validateCampaign, MAX_CAMPAIGN_RECIPIENTS, type CampaignAudience } from '@oss-commerce/contracts';
 import { menusFromRows, pagesFromRows, validateMenu, validatePage, type MenuItem, type MenuView, type SitePage } from './site-content';
 import { defaultHomepage, homepageView, parseHomepageBody, validateSectionFields } from './homepage-content';
 import { liveDomainVerification, VERCEL_CNAME, type DomainVerificationPort } from './domain-verification';
@@ -40,6 +42,11 @@ export interface ControlPlanePort {
   saveLegal(storeId: string, slug: LegalPage['slug'], body: string, publish: boolean): Promise<{ ok: boolean; message: string }>;
   /** Which of these addresses currently agree to marketing email, from the consent ledger. */
   marketingConsent(storeId: string, emails: string[]): Promise<Set<string>>;
+  campaigns(storeId: string): Promise<Campaign[]>;
+  saveCampaign(storeId: string, i: CampaignInput): Promise<{ ok: boolean; message: string; id?: string }>;
+  deleteCampaign(storeId: string, id: string): Promise<{ ok: boolean; message: string }>;
+  queueCampaign(storeId: string, id: string, recipients: { email: string; name: string }[]): Promise<{ ok: boolean; message: string }>;
+  cancelCampaign(storeId: string, id: string): Promise<{ ok: boolean; message: string }>;
   menus(storeId: string): Promise<MenuView[]>;
   saveMenu(storeId: string, key: string, items: MenuItem[], publish: boolean): Promise<{ ok: boolean; message: string }>;
   sitePages(storeId: string): Promise<SitePage[]>;
@@ -322,6 +329,42 @@ export class PgControlPlane implements ControlPlanePort {
     });
   }
 
+  campaigns(storeId: string) {
+    return this.tx(storeId, async client => (await client.query(`select * from cp.campaigns where store_id=$1 order by created_at desc limit 200`, [storeId])).rows.map(toCampaign));
+  }
+  saveCampaign(storeId: string, i: CampaignInput) {
+    const bad = validateCampaign(i); if (bad) return Promise.resolve({ ok: false, message: bad });
+    return this.tx(storeId, async client => {
+      const v = [i.name.trim(), i.subject.trim(), i.preheader.trim(), i.body.trim().replace(/\r\n/g, '\n'), i.ctaLabel.trim(), i.ctaUrl.trim(), JSON.stringify(i.audience)];
+      if (i.id) {
+        const r = await client.query(`update cp.campaigns set name=$3, subject=$4, preheader=$5, body=$6, cta_label=$7, cta_url=$8, audience=$9::jsonb where store_id=$1 and id=$2 and status='draft'`, [storeId, i.id, ...v]);
+        return r.rowCount ? { ok: true, message: 'Draft saved.', id: i.id } : { ok: false, message: 'Only a draft can be edited. This one has already been sent or queued.' };
+      }
+      if (Number((await client.query(`select count(*) n from cp.campaigns where store_id=$1`, [storeId])).rows[0].n) >= 500) return { ok: false, message: 'You have 500 campaigns. Delete drafts you no longer need.' };
+      const id = randomUUID(); await client.query(`insert into cp.campaigns(id,store_id,name,subject,preheader,body,cta_label,cta_url,audience) values ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb)`, [id, storeId, ...v]); return { ok: true, message: 'Draft saved.', id };
+    });
+  }
+  deleteCampaign(storeId: string, id: string) {
+    return this.tx(storeId, async client => (await client.query(`delete from cp.campaigns where store_id=$1 and id=$2 and status in ('draft','cancelled')`, [storeId, id])).rowCount ? { ok: true, message: 'Campaign deleted.' } : { ok: false, message: 'Only a draft or a cancelled campaign can be deleted. A sent campaign stays on record.' });
+  }
+  queueCampaign(storeId: string, id: string, recipients: { email: string; name: string }[]) {
+    const list = [...new Map(recipients.map(r => [r.email.trim().toLowerCase(), r.name.trim().slice(0, 120)])).entries()].filter(([e]) => /^\S+@\S+\.\S+$/.test(e));
+    if (!list.length) return Promise.resolve({ ok: false, message: 'Nobody in this audience has agreed to marketing email, so there is no one to send to.' });
+    if (list.length > MAX_CAMPAIGN_RECIPIENTS) return Promise.resolve({ ok: false, message: `A campaign can go to up to ${MAX_CAMPAIGN_RECIPIENTS.toLocaleString('en-GB')} people. Choose a narrower audience.` });
+    return this.tx(storeId, async client => {
+      const c = (await client.query(`select status from cp.campaigns where store_id=$1 and id=$2 for update`, [storeId, id])).rows[0];
+      if (!c) return { ok: false, message: 'That campaign was not found.' }; if (c.status !== 'draft') return { ok: false, message: 'This campaign has already been sent or queued.' };
+      await client.query(`insert into cp.campaign_recipients(campaign_id,store_id,email,name) select $1,$2,e,n from unnest($3::text[],$4::text[]) as t(e,n) on conflict do nothing`, [id, storeId, list.map(([e]) => e), list.map(([, n]) => n)]);
+      await client.query(`update cp.campaigns set status='queued', queued_at=now(), recipients=$3 where store_id=$1 and id=$2`, [storeId, id, list.length]);
+      return { ok: true, message: `Queued for ${list.length.toLocaleString('en-GB')} ${list.length === 1 ? 'person' : 'people'}. It goes out as soon as email is switched on for your store.` };
+    });
+  }
+  cancelCampaign(storeId: string, id: string) {
+    return this.tx(storeId, async client => {
+      const r = await client.query(`update cp.campaigns set status='cancelled', finished_at=now() where store_id=$1 and id=$2 and status in ('queued','sending')`, [storeId, id]);
+      return r.rowCount ? { ok: true, message: 'Cancelled. Anyone it had not reached yet will not get it.' } : { ok: false, message: 'Only a queued or sending campaign can be cancelled.' };
+    });
+  }
   marketingConsent(storeId: string, emails: string[]) {
     const list = [...new Set(emails.map(e => e.trim().toLowerCase()).filter(Boolean))].slice(0, 5000); if (!list.length) return Promise.resolve(new Set<string>());
     return this.tx(storeId, async client => new Set<string>((await client.query(`select email from (select distinct on (email) email, granted from cp.marketing_consent where store_id=$1 and email = any($2::text[]) order by email, occurred_at desc, id desc) latest where granted`, [storeId, list])).rows.map((r: { email: string }) => r.email)));
@@ -364,6 +407,7 @@ export class PgControlPlane implements ControlPlanePort {
   }
 }
 
+const toCampaign = (r: Record<string, any>): Campaign => ({ id: r.id, name: r.name, subject: r.subject, preheader: r.preheader, body: r.body, ctaLabel: r.cta_label, ctaUrl: r.cta_url, audience: r.audience as CampaignAudience, status: r.status, recipients: r.recipients, sent: r.sent, skipped: r.skipped, createdAt: new Date(r.created_at).toISOString(), ...(r.queued_at ? { queuedAt: new Date(r.queued_at).toISOString() } : {}), ...(r.finished_at ? { finishedAt: new Date(r.finished_at).toISOString() } : {}) });
 const globalPool = globalThis as unknown as { __ossPortalControlPlanePool?: Pool };
 export function controlPlaneFromEnv(): ControlPlanePort | null {
   const connectionString = process.env.CONTROL_PLANE_DATABASE_URL;

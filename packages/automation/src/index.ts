@@ -9,3 +9,4 @@ export * from './ingest.ts';
 export * from './resend.ts';
 export * from './commerce-email.ts';
 export * from './unsubscribe.ts';
+export * from './campaigns.ts';

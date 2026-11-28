@@ -43,3 +43,11 @@ test('account emails (staff invitation, password reset) come from the platform w
   await assert.rejects(prepare({ ...base, template: 'staff_invite', data: { name: 'Sam' } }), /complete link/);
   await assert.rejects(commerceEmailPreparer(async () => null)({ ...base, template: 'staff_invite', data: {} }), /not configured/);
 });
+
+test('campaign emails come from the store with its brand, carry the unsubscribe link, and refuse an insecure button', async () => {
+  const prepare = commerceEmailPreparer(async () => profile as any); const base = { storeId: 's1', to: 'pat@example.com', audience: 'shopper' as const, idempotencyKey: 'k', headers: {} };
+  const data = { campaignId: 'c1', subject: 'Winter offers', preheader: 'Small batch', body: 'Hello,\n\nOffers start today.', ctaLabel: 'Shop now', ctaUrl: 'https://k.test/sale', unsubscribeUrl: 'https://w.test/unsubscribe?t=abc' };
+  const m = await prepare({ ...base, template: 'campaign', data }); assert.equal(m.subject, 'Winter offers'); assert.match(m.html, /href="https:\/\/w\.test\/unsubscribe\?t=abc"/); assert.match(m.from, /<[^>]+@[^>]+>$/); assert.match(m.text!, /Unsubscribe/i);
+  await assert.rejects(prepare({ ...base, template: 'campaign', data: { ...data, ctaUrl: 'http://k.test/sale' } }), /secure/); await assert.rejects(prepare({ ...base, template: 'campaign', data: { ...data, unsubscribeUrl: 'nope' } }), /complete message/);
+  await assert.rejects(commerceEmailPreparer(async () => null)({ ...base, template: 'campaign', data }), /not configured/);
+});
