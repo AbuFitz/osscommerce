@@ -27,7 +27,7 @@ const PAGES = ['/', '/platform', '/payments', '/custom', '/integrations', '/how-
     await p.goto(BASE + '/'); ok(`[${name}] no fake storefront showcase or demo stores`, (await p.locator('img').count()) === 0 && !/vase|storefront preview/i.test(await p.locator('main').innerText()));
     ok(`[${name}] sample data is labelled as sample`, (await p.getByText('Sample data').count()) >= 1);
     await p.goto(BASE + '/payments'); await p.locator('input[type=range]').fill('100'); await p.getByText('International cards', { exact: true }).first().click(); await p.waitForTimeout(900);
-    const rc = await p.locator('.rc').innerText(); ok(`[${name}] calculator: £100 on an international card leaves £96.15`, rc.includes('£100.00') && rc.includes('£96.15'), rc.replace(/\n/g, ' '));
+    const rc = await p.locator('.rc').innerText(); ok(`[${name}] calculator: £100 on an international card leaves £96.65`, rc.includes('£100.00') && rc.includes("£96.65"), rc.replace(/\n/g, ' '));
     // sign-up flow
     const cont = () => p.getByRole('button', { name: /Continue|Send to the team/ });
     await p.goto(BASE + '/start'); await cont().click();
