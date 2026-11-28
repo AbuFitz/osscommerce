@@ -1,3 +1,4 @@
+import { toStored } from '../identity/boundary.ts';
 import gql from 'graphql-tag';
 import { Entity, PrimaryGeneratedColumn, Column, Index, CreateDateColumn } from 'typeorm';
 import { Resolver, Query, Mutation, Args } from '@nestjs/graphql';
@@ -57,7 +58,7 @@ export class ReviewService {
     const productId = String(product.id); const mine = await this.repo().findOne({ where: { channelId: String(ctx.channelId), productId, email } });
     if (mine) throw new UserInputError('You have already reviewed this product. Thank you.');
     const bought = await this.conn.getRepository(ctx, OrderLine).createQueryBuilder('l').innerJoin('l.order', 'o').innerJoin('o.customer', 'c').innerJoin('o.channels', 'ch', 'ch.id = :ch', { ch: ctx.channelId }).innerJoin('l.productVariant', 'v')
-      .where('LOWER(c.emailAddress) = :email AND v.productId = :pid AND o.state IN (:...s)', { email, pid: product.id, s: SETTLED }).getCount();
+      .where('LOWER(c.emailAddress) = :email AND v.productId = :pid AND o.state IN (:...s)', { email: toStored(ctx, email), pid: product.id, s: SETTLED }).getCount();
     await this.repo().save(this.repo().create({ channelId: String(ctx.channelId), productId, rating: i.rating, title, body, authorName: name, email, verified: bought > 0, status: 'pending', reply: null }));
     return true;
   }

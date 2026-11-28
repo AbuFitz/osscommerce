@@ -11,7 +11,10 @@
     "migrate:run": "tsx src/main.ts migrate:run",
     "migrate:generate": "tsx src/main.ts migrate:generate",
     "setup": "tsx src/main.ts setup",
-    "provision:store": "tsx src/provision-cli.ts"
+    "provision:store": "tsx src/provision-cli.ts",
+    "pretest": "bash scripts/test-postgres.sh start",
+    "posttest": "true",
+    "test:identity": "bash scripts/test-postgres.sh start && tsx --test --test-concurrency=1 src/identity/*.test.ts"
   },
   "dependencies": {
     "@apollo/server": "^5.0.0",

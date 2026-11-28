@@ -13,6 +13,8 @@ const Base = z.object({
   REDIS_URL: z.string().url().optional(),
   SUPERADMIN_USER: z.string().min(1), SUPERADMIN_PASSWORD: z.string().min(1),
   COOKIE_SECRET: z.string().min(32),
+  /** Merchant-scoped shopper identity (src/identity). 'on' for every shared cell. A cell that already holds shopper accounts must run `identity:rescope --apply` BEFORE this is switched on, or those shoppers cannot sign in. */
+  IDENTITY_SCOPING: z.enum(['on', 'off']).default('on'),
   STRIPE_SECRET_KEY: z.string().startsWith('sk_'), STRIPE_WEBHOOK_SECRET: z.string().startsWith('whsec_'),
   STRIPE_CONNECTED_ACCOUNT_ID: z.string().startsWith('acct_'),
   /** Shoppers see "low stock" at or below this many saleable units. */

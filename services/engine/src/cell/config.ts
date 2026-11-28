@@ -1,3 +1,4 @@
+import { ScopedIdentityPlugin } from '../identity/plugin.ts';
 import { DefaultJobQueuePlugin, DefaultSearchPlugin, VendureConfig, LanguageCode } from '@vendure/core';
 import { BullMQJobQueuePlugin } from '@vendure/job-queue-plugin/package/bullmq';
 import { HardenPlugin } from '@vendure/harden-plugin';
@@ -38,6 +39,7 @@ export function buildCellConfig(env: CellEnv): VendureConfig {
             backoffStrategy: (_queue, attempts) => Math.min(60_000 * 2 ** (attempts - 1), 30 * 60_000),   // 1, 2, 4, 8, 16 minutes: bounded, then the job is marked failed and stays visible
           }),
       DefaultSearchPlugin.init({ bufferUpdates: true }),
+      ...(env.IDENTITY_SCOPING === 'on' ? [ScopedIdentityPlugin] : []),
     ],
   };
 }
@@ -46,9 +48,9 @@ export function buildCellConfig(env: CellEnv): VendureConfig {
  * mergeConfig REPLACES arrays. A cell that merges its own plugins over this base and forgets to carry the base ones along silently loses query-complexity hardening, the durable job queue and search
  * (this happened: search errored in the running engine while every test, which builds its own config, passed). Boot refuses to continue if any of them is missing.
  */
-export function assertCellPlugins(config: VendureConfig): void {
+export function assertCellPlugins(config: VendureConfig, opts: { identity?: boolean } = {}): void {
   const names = (config.plugins ?? []).map(p => ((p as { constructor?: { name?: string } }).constructor?.name !== 'Function' ? (p as { constructor?: { name?: string } }).constructor?.name : (p as { name?: string }).name) ?? '');
   const has = (re: RegExp) => names.some(n => re.test(n));
-  const missing = [['HardenPlugin', /Harden/], ['a job queue plugin', /JobQueue/], ['DefaultSearchPlugin', /Search/]].filter(([, re]) => !has(re as RegExp)).map(([n]) => n);
+  const missing = [['HardenPlugin', /Harden/], ['a job queue plugin', /JobQueue/], ['DefaultSearchPlugin', /Search/], ...(opts.identity ? [['ScopedIdentityPlugin', /ScopedIdentity/]] : [])].filter(([, re]) => !has(re as RegExp)).map(([n]) => n);
   if (missing.length) throw new Error(`Cell configuration is missing ${missing.join(', ')}. Carry the base plugins over when merging (mergeConfig replaces arrays).`);
 }

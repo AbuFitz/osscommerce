@@ -1,3 +1,4 @@
+import { toPlain } from '../identity/boundary.ts';
 import gql from 'graphql-tag';
 import { Resolver, Query, Mutation, Args } from '@nestjs/graphql';
 import { Inject, Injectable } from '@nestjs/common';
@@ -31,7 +32,7 @@ export class PrivacyService {
     const c = await this.mine(ctx, id); const orders = await this.orders(ctx, id);
     const notes = await this.conn.getRepository(ctx, CustomerHistoryEntry).find({ where: { customer: { id: c.id } } as never, order: { createdAt: 'ASC' } });
     const out = {
-      exportedAt: new Date().toISOString(), customer: { id: c.id, title: c.title, firstName: c.firstName, lastName: c.lastName, email: c.emailAddress, phone: c.phoneNumber, createdAt: c.createdAt },
+      exportedAt: new Date().toISOString(), customer: { id: c.id, title: c.title, firstName: c.firstName, lastName: c.lastName, email: toPlain(ctx, c.emailAddress), phone: c.phoneNumber, createdAt: c.createdAt },
       addresses: c.addresses.map(a => ({ fullName: a.fullName, company: a.company, streetLine1: a.streetLine1, streetLine2: a.streetLine2, city: a.city, province: a.province, postalCode: a.postalCode, country: a.country?.name, phone: a.phoneNumber })),
       orders: orders.map(o => ({ code: o.code, placedAt: o.orderPlacedAt, state: o.state, currency: o.currencyCode, totalWithTax: o.totalWithTax, shippingAddress: o.shippingAddress, billingAddress: o.billingAddress, items: o.lines.map(l => ({ sku: l.productVariant?.sku, quantity: l.quantity, unitPriceWithTax: l.proratedUnitPriceWithTax })), payments: o.payments.map(p => ({ method: p.method, state: p.state, amount: p.amount })) })),
       notes: notes.filter(h => h.type === 'CUSTOMER_NOTE').map(h => ({ at: h.createdAt, note: (h.data as { note?: string }).note })),
@@ -55,7 +56,7 @@ export class PrivacyService {
     for (const a of c.addresses) await this.conn.getRepository(ctx, Address).delete(a.id);
     const user = (await this.conn.getRepository(ctx, Customer).findOne({ where: { id: c.id }, relations: ['user'] }))?.user;
     if (user) { await this.conn.getRepository(ctx, NativeAuthenticationMethod).createQueryBuilder().delete().where('userId = :u', { u: user.id }).execute(); await this.conn.getRepository(ctx, User).update(user.id, { identifier: email, deletedAt: new Date() }); }
-    await this.reviews.eraseByEmail(ctx, c.emailAddress);
+    await this.reviews.eraseByEmail(ctx, toPlain(ctx, c.emailAddress));
     await this.conn.getRepository(ctx, Customer).update(c.id, { title: '', firstName: 'Erased', lastName: 'customer', emailAddress: email, phoneNumber: '' });
     await this.activity.record(ctx, { action: 'customer.erased', summary: `Erased the personal data of ${who}`, subjectType: 'customer', subjectId: c.id });
     return true;

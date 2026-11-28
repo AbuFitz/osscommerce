@@ -70,7 +70,7 @@ function config(): VendureConfig {
         } }] } as VendureConfig['apiOptions'],
     plugins: [...(base.plugins ?? []), ...(assets ? [assetPlugin(assets)] : []), DefaultSchedulerPlugin.init(), PackRefillPlugin, CatalogueFieldsPlugin, CellPlugin.init({ stripe: liveStripe(env.STRIPE_SECRET_KEY, sdk), sdk, account: env.STRIPE_CONNECTED_ACCOUNT_ID, webhookSecret: env.STRIPE_WEBHOOK_SECRET, storeId: env.STORE_ID, publishableKey: extra.PUBLISHABLE_KEY, checkoutGate: gate, controlSecret: extra.CONTROL_SECRET, portalUrl: env.PORTAL_URL }, deps)],
   });
-  assertCellPlugins(merged); return merged;
+  assertCellPlugins(merged, { identity: env.IDENTITY_SCOPING === 'on' }); return merged;
 }
 /** Internal work (webhooks, first-time setup) runs as the platform's superadmin. Merchants never get this identity. */
 async function wire(app: { get: <T>(t: any) => T }) {
@@ -101,6 +101,11 @@ async function setup() {
   if (cmd === 'migrate:generate') { await generateMigration(config(), { name: process.argv[3] ?? 'change', outputDir: path.join(__dirname, 'migrations') }); process.exit(0); }
   if (cmd === 'migrate:run') { const c = config(); if (env.DATABASE_URL_DIRECT) (c.dbConnectionOptions as { url?: string }).url = env.DATABASE_URL_DIRECT; const ran = await runMigrations(c); console.log(`migrations applied: ${ran.length ? ran.join(', ') : 'none pending'}`); process.exit(0); }
   if (cmd === 'setup') { await setup(); process.exit(0); }
+  if (cmd === 'identity:rescope') {   // dry run unless --apply; see src/identity/rescope.ts
+    const { DataSource } = await import('typeorm'); const c = config(); const o = c.dbConnectionOptions as any; if (env.DATABASE_URL_DIRECT) o.url = env.DATABASE_URL_DIRECT;
+    const ds = await new DataSource({ ...o, entities: [], migrations: [], synchronize: false }).initialize(); const code = (await ds.query('SELECT code FROM channel WHERE token = $1', [env.CHANNEL_TOKEN]))[0]?.code; if (!code) throw new Error('No channel has this cell\'s CHANNEL_TOKEN.');
+    const { rescope } = await import('./identity/rescope.ts'); const r = await rescope(ds, code, process.argv.includes('--apply')); console.log(JSON.stringify({ channel: code, ...r })); await ds.destroy(); process.exit(r.conflicts.length ? 1 : 0);
+  }
   if (extra.MODE === 'worker') { const w = await bootstrapWorker(config()); await wire(w.app); await w.startJobQueue(); console.log('cell worker running'); return; }
   const app = await bootstrap(config());
   try { const c = await syncSuperadmin(app.get(TransactionalConnection), app.get(PasswordCipher), env.SUPERADMIN_USER, env.SUPERADMIN_PASSWORD); const did = [c.identifier && 'username updated', c.password && 'password updated', c.retired.length && `retired ${c.retired.length} old operator account${c.retired.length > 1 ? 's' : ''} (${c.retired.join(', ')})`].filter(Boolean); if (did.length) console.log(`platform operator sign-in synced from the environment: ${did.join('; ')}`); }

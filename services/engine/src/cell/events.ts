@@ -1,4 +1,6 @@
+import { DEFAULT_CHANNEL_CODE } from '@vendure/common/lib/shared-constants';
 import { Injectable, Inject, OnApplicationBootstrap, OnApplicationShutdown } from '@nestjs/common';
+import { toPlainFor } from '../identity/boundary.ts';
 import { EventBus, OrderStateTransitionEvent, TransactionalConnection, Order, RequestContext } from '@vendure/core';
 import { fromOrderState, flush, type DispatcherDeps } from './outbox.ts';
 import { TypeOrmOutbox } from './outbox-entity.ts';
@@ -19,7 +21,9 @@ export class OutboxService implements OnApplicationBootstrap, OnApplicationShutd
   onApplicationShutdown() { if (this.timer) clearInterval(this.timer); }
 
   async record(orderId: string | number, toState: string) {
-    const order = await this.conn.rawConnection.getRepository(Order).findOne({ where: { id: orderId as any }, relations: ['customer', 'lines', 'lines.productVariant', 'surcharges', 'fulfillments'] }); if (!order) return;
+    const order = await this.conn.rawConnection.getRepository(Order).findOne({ where: { id: orderId as any }, relations: ['customer', 'channels', 'lines', 'lines.productVariant', 'surcharges', 'fulfillments'] }); if (!order) return;
+    // The customer row holds the merchant-scoped identity; what leaves the engine (email, webhook, consent ledger) must hold the plain address.
+    const code = order.channels?.find(c => c.code !== DEFAULT_CHANNEL_CODE)?.code; if (order.customer && code) order.customer.emailAddress = toPlainFor(code, order.customer.emailAddress) ?? '';
     const ev = fromOrderState(CellPlugin.options.storeId, order, toState, '1');
     if (ev) await this.store.add(ev);
   }
