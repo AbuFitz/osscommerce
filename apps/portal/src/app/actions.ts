@@ -223,3 +223,5 @@ export async function deleteCampaignAction(id: string) { return run(() => gatewa
 export async function sendCampaignAction(id: string) { return run(() => gateway().sendCampaign(id), ['/campaigns', `/campaigns/${id}`]); }
 export async function cancelCampaignAction(id: string) { return run(() => gateway().cancelCampaign(id), ['/campaigns', `/campaigns/${id}`]); }
 export async function audiencePreviewAction(a: CampaignAudience) { return gateway().audiencePreview(a); }
+
+export async function importCustomersAction(rows: { emailAddress: string; firstName: string; lastName: string; phoneNumber: string }[]) { return run(() => gateway().importCustomers(rows.slice(0, 500)), ['/customers', '/settings/activity']); }

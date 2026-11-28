@@ -167,6 +167,8 @@ export interface CommerceGateway {
   order(id: string): Promise<Order | null>;
   products(): Promise<Product[]>;
   customers(): Promise<Customer[]>;
+  /** Brings customers in from another system, into this store only. Existing customers are left alone, and an import never records marketing consent. */
+  importCustomers(rows: { emailAddress: string; firstName: string; lastName: string; phoneNumber: string }[]): Promise<MutationResult & { created?: number; existing?: number; invalid?: { line: number; message: string }[] }>;
   customerSegments(): Promise<SavedSegment[]>;
   /** Visitors to the storefront over the last `days` days. Counted without cookies and without keeping anything about a person. */
   visitorStats(days: number): Promise<VisitorStats>;

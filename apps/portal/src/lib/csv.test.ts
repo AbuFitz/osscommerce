@@ -19,3 +19,11 @@ test('parseProducts: names each problem with its line and keeps the good rows', 
   assert.equal(r.rows.length, 1); assert.deepEqual(r.problems.map(p => p.line), [3, 4, 5, 6]); assert.match(r.problems[1].message, /Bad price/); assert.match(r.problems[3].message, /twice/);
 });
 test('parseProducts: missing required columns are reported, not guessed', () => { const r = parseProducts('foo,bar\n1,2'); assert.deepEqual(r.missing, ['title', 'price']); assert.equal(r.rows.length, 0); });
+
+test('customer files: common column names, a single name column, and consent columns ignored', async () => {
+  const { parseCustomers } = await import('./csv');
+  const a = parseCustomers('Email,First Name,Last Name,Phone,Accepts Marketing\nPAT@Example.com,Pat,Lee,+44 7700 900123,yes\nbad,Bo,Bo,,no\npat@example.com,Dup,Dup,,\nnophone@x.com,Ned,Ng,call me,\n');
+  assert.deepEqual(a.rows, [{ emailAddress: 'pat@example.com', firstName: 'Pat', lastName: 'Lee', phoneNumber: '+44 7700 900123' }]); assert.equal(a.ignoredConsent, true); assert.deepEqual(a.problems.map(p => p.line), [3, 4, 5]); assert.match(a.problems[0].message, /not an email/); assert.match(a.problems[1].message, /twice/); assert.match(a.problems[2].message, /phone/);
+  const b = parseCustomers('e-mail,full name\nsam@x.com,Sam Van Der Berg\n'); assert.deepEqual(b.rows[0], { emailAddress: 'sam@x.com', firstName: 'Sam', lastName: 'Van Der Berg', phoneNumber: '' }); assert.equal(b.ignoredConsent, false);
+  assert.deepEqual(parseCustomers('name,phone\nA,1\n').missing, ['email']); assert.deepEqual(parseCustomers('').missing, ['email']);
+});

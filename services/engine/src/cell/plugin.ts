@@ -15,6 +15,7 @@ import { OssSegment, SegmentResolver, SegmentService, segmentApiExtensions } fro
 import { OssReview, ReviewAdminResolver, ReviewService, ReviewShopResolver, reviewAdminExtensions, reviewShopExtensions } from './reviews.ts';
 import { OssTrade, TradeResolver, TradeService, tradeApiExtensions } from './trade.ts';
 import { OssPageDay, OssVisit, VisitorAdminResolver, VisitorService, VisitorShopResolver, visitorAdminExtensions, visitorShopExtensions } from './visitors.ts';
+import { CustomerImportResolver, CustomerImportService, customerImportExtensions } from './customer-import.ts';
 import { RateLimit } from './rate-limit.ts';
 import { PrivacyResolver, PrivacyService, privacyApiExtensions } from './privacy.ts';
 import { ManageStaff, ReadActivity } from './merchant-role.ts';
@@ -50,9 +51,9 @@ export interface CellPluginOptions { stripe: StripePort; sdk: Stripe; account: s
 @VendurePlugin({
   imports: [PluginCommonModule],
   entities: [OssOutbox, OssActivity, OssStaffToken, OssSegment, OssReview, OssTrade, OssVisit, OssPageDay],
-  providers: [OutboxService, ActivityService, StaffService, PrivacyService, DescriptionGuard, SegmentService, ReviewService, TradeService, VisitorService, { provide: APP_INTERCEPTOR, useClass: TenantGuard }, { provide: APP_INTERCEPTOR, useClass: RateLimit }],
+  providers: [OutboxService, ActivityService, StaffService, PrivacyService, DescriptionGuard, SegmentService, ReviewService, TradeService, VisitorService, CustomerImportService, { provide: APP_INTERCEPTOR, useClass: TenantGuard }, { provide: APP_INTERCEPTOR, useClass: RateLimit }],
   shopApiExtensions: { schema: gql`${print(shopApiExtensions)}\n${print(reviewShopExtensions)}\n${print(visitorShopExtensions)}`, resolvers: [PaymentSessionResolver, ReviewShopResolver, VisitorShopResolver] },
-  adminApiExtensions: { schema: gql`${print(stockApiExtensions)}\n${print(staffApiExtensions)}\n${print(privacyApiExtensions)}\n${print(segmentApiExtensions)}\n${print(reviewAdminExtensions)}\n${print(tradeApiExtensions)}\n${print(visitorAdminExtensions)}`, resolvers: [...STOCK_RESOLVERS, StaffResolver, PrivacyResolver, SegmentResolver, ReviewAdminResolver, TradeResolver, VisitorAdminResolver] },
+  adminApiExtensions: { schema: gql`${print(stockApiExtensions)}\n${print(staffApiExtensions)}\n${print(privacyApiExtensions)}\n${print(segmentApiExtensions)}\n${print(reviewAdminExtensions)}\n${print(tradeApiExtensions)}\n${print(visitorAdminExtensions)}\n${print(customerImportExtensions)}`, resolvers: [...STOCK_RESOLVERS, StaffResolver, PrivacyResolver, SegmentResolver, ReviewAdminResolver, TradeResolver, VisitorAdminResolver, CustomerImportResolver] },
   configuration: (config) => {
     const o = CellPlugin.options;
     config.paymentOptions.paymentMethodHandlers.push(connectHandler({ stripe: o.stripe, account: o.account, feeBp: o.feeBp, refundsReturnFee: o.refundsReturnFee }));

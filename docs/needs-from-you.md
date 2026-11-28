@@ -17,6 +17,9 @@ Everything else is built and tested. Each row is an account, a choice or a setti
 | 11 | **Contact email** | The site shows a provisional address that must be your real one before launch. | Tell me the address | the address |
 | 12 | **Test on a real storefront** | Trade pricing, reviews, visits and search are proven on the engine, not yet through a live storefront checkout. | Once a bespoke storefront exists, I run the end-to-end pass | "A storefront is ready" |
 
+## A decision only you can make
+- **Do customers carry across stores?** Vendure treats a customer as one identity per email address across every store in the same engine. In our design each store has its own engine, so this only matters if two stores ever share an engine. Today each merchant's cell is separate, so it does not bite; if you ever put several merchants on one engine, customer creation at checkout needs the same store-only handling the importer has.
+
 ## Decisions I made that you can change
 - **Analytics:** cookieless, aggregate, no personal data, hashes deleted after two days.
 - **Reviews:** every review waits for merchant approval; one per person per product; plain text only.

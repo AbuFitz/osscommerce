@@ -34,3 +34,24 @@ export function parseProducts(text: string, max = 500): ImportResult {
   if (all.length - 1 > max) problems.push({ line: max + 2, message: `Only the first ${max} rows are imported at a time` });
   return { rows, problems, missing: [] };
 }
+
+export interface ParsedCustomer { emailAddress: string; firstName: string; lastName: string; phoneNumber: string }
+export type CustomerImportParse = { rows: ParsedCustomer[]; problems: { line: number; message: string }[]; missing: string[]; ignoredConsent: boolean };
+const CALIAS: Record<string, string> = { email: 'email', 'email address': 'email', 'e-mail': 'email', 'first name': 'first', firstname: 'first', first: 'first', 'given name': 'first', 'last name': 'last', lastname: 'last', last: 'last', surname: 'last', 'family name': 'last', name: 'name', 'full name': 'name', phone: 'phone', 'phone number': 'phone', mobile: 'phone', telephone: 'phone' };
+/** Reads a customer list exported from another system. Anything about marketing agreement is ignored on purpose: consent is recorded only from the shopper's own action. */
+export function parseCustomers(text: string, max = 500): CustomerImportParse {
+  const all = parseCsv(text); if (!all.length) return { rows: [], problems: [], missing: ['email'], ignoredConsent: false };
+  const raw = all[0].map(h => h.trim().toLowerCase()); const head = raw.map(h => CALIAS[h] ?? h); const col = (n: string) => head.indexOf(n);
+  const ignoredConsent = raw.some(h => /market|consent|subscrib|newsletter|opt/.test(h)); if (col('email') < 0) return { rows: [], problems: [], missing: ['email'], ignoredConsent };
+  const rows: ParsedCustomer[] = [], problems: { line: number; message: string }[] = []; const seen = new Set<string>();
+  all.slice(1, max + 1).forEach((r, i) => {
+    const line = i + 2; const email = (r[col('email')] ?? '').trim().toLowerCase(); if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) return void problems.push({ line, message: `"${r[col('email')] ?? ''}" is not an email address` });
+    if (seen.has(email)) return void problems.push({ line, message: `${email} appears twice in this file` }); seen.add(email);
+    let first = col('first') >= 0 ? (r[col('first')] ?? '').trim() : ''; let last = col('last') >= 0 ? (r[col('last')] ?? '').trim() : '';
+    if (!first && !last && col('name') >= 0) { const [f, ...rest] = (r[col('name')] ?? '').trim().split(/\s+/); first = f ?? ''; last = rest.join(' '); }
+    const phone = col('phone') >= 0 ? (r[col('phone')] ?? '').trim() : ''; if (first.length > 60 || last.length > 60) return void problems.push({ line, message: `${email}: names can be up to 60 characters` }); if (phone && !/^[+()\d\s-]{6,24}$/.test(phone)) return void problems.push({ line, message: `${email}: "${phone}" is not a phone number` });
+    rows.push({ emailAddress: email, firstName: first, lastName: last, phoneNumber: phone });
+  });
+  if (all.length - 1 > max) problems.push({ line: max + 2, message: `Only the first ${max} rows are imported at a time` });
+  return { rows, problems, missing: [], ignoredConsent };
+}

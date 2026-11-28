@@ -485,3 +485,22 @@ test('visitor analytics: cookieless funnel, robots ignored, nothing personal kep
   const email = 'vis-ful@a.test'; await m.A.x(`mutation($e:String!){ inviteStaff(email:$e, firstName:"F", lastName:"F", role:"fulfilment"){ id } }`, { e: email }); await callAs('A', ACCEPT, { t: (await tokenOf('staff.invited', email))!, p: 'Fulfil-pass-12345' });
   const fx = httpExec({ url: URL, channelToken: m.A.channelToken }, (await engineLogin({ url: URL, channelToken: m.A.channelToken }, email, 'Fulfil-pass-12345'))!.token); assert.equal(await fx(STATS).then(() => 'read', () => 'denied'), 'denied');
 });
+
+test('customer import: customers land in this store only, never merge with another store\'s, and carry no marketing consent', async () => {
+  const IMPORT = `mutation($r:[ImportedCustomer!]!){ importCustomers(rows:$r){ created existing invalid{ line message } } }`;
+  const names = async (k: 'A' | 'B') => (await m[k].x(`query{ customers(options:{ take:200 }){ items{ emailAddress firstName lastName phoneNumber } } }`)).customers.items as { emailAddress: string; firstName: string; lastName: string; phoneNumber: string }[];
+  const rows = [{ emailAddress: ' Imported.One@Example.com ', firstName: 'Una', lastName: 'One', phoneNumber: '+44 7700 900123' }, { emailAddress: 'imported.two@example.com', firstName: 'Tu', lastName: 'Two' }, { emailAddress: 'imported.one@example.com', firstName: 'Dup' }, { emailAddress: 'not-an-email' }, { emailAddress: 'bad.phone@example.com', phoneNumber: 'call me' }, { emailAddress: 'long@example.com', firstName: 'x'.repeat(61) }];
+  const r1 = (await m.A.x(IMPORT, { r: rows })).importCustomers; assert.equal(r1.created, 2); assert.equal(r1.existing, 0); assert.deepEqual(r1.invalid.map((p: any) => p.line), [3, 4, 5, 6]); assert.match(r1.invalid[0].message, /repeated/);
+  const a1 = (await names('A')).filter(c => c.emailAddress.startsWith('imported.')); assert.deepEqual(a1.map(c => c.emailAddress).sort(), ['imported.one@example.com', 'imported.two@example.com'], 'lower-cased and trimmed'); assert.equal(a1.find(c => c.emailAddress === 'imported.one@example.com')!.firstName, 'Una');
+  // importing again changes nothing
+  const r2 = (await m.A.x(IMPORT, { r: rows.slice(0, 2) })).importCustomers; assert.deepEqual([r2.created, r2.existing], [0, 2]);
+  // another store importing the same address gets its OWN customer; A's is untouched and B's list shows only B's
+  assert.deepEqual((await names('B')).filter(c => c.emailAddress.startsWith('imported.')), [], 'B sees none of A\'s imports');
+  const rb = (await m.B.x(IMPORT, { r: [{ emailAddress: 'imported.one@example.com', firstName: 'Bee', lastName: 'Different' }] })).importCustomers; assert.deepEqual([rb.created, rb.existing], [1, 0], 'created in B, not reported as existing elsewhere');
+  assert.equal((await names('B')).find(c => c.emailAddress === 'imported.one@example.com')!.firstName, 'Bee'); assert.equal((await names('A')).find(c => c.emailAddress === 'imported.one@example.com')!.firstName, 'Una', 'A\'s customer was not overwritten');
+  // limits, and the role
+  assert.match((await m.A.x(IMPORT, { r: [] }).catch((e: Error) => ({ message: e.message }))).message, /no customers/); assert.match((await m.A.x(IMPORT, { r: Array.from({ length: 501 }, (_, i) => ({ emailAddress: `x${i}@example.com` })) }).catch((e: Error) => ({ message: e.message }))).message, /up to 500/);
+  const email = 'imp-view@a.test'; await m.A.x(`mutation($e:String!){ inviteStaff(email:$e, firstName:"V", lastName:"V", role:"analyst"){ id } }`, { e: email }); await callAs('A', ACCEPT, { t: (await tokenOf('staff.invited', email))!, p: 'Viewer-pass-12345' });
+  const vx = httpExec({ url: URL, channelToken: m.A.channelToken }, (await engineLogin({ url: URL, channelToken: m.A.channelToken }, email, 'Viewer-pass-12345'))!.token); assert.equal(await vx(IMPORT, { r: [{ emailAddress: 'nope@example.com' }] }).then(() => 'did', () => 'denied'), 'denied', 'view-only cannot import');
+  assert.ok(JSON.stringify((await m.A.x(`query{ activity(take:20){ items{ summary } } }`)).activity.items).includes('Imported 2 customers'));
+});

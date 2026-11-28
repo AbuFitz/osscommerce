@@ -728,3 +728,10 @@ export async function setTradeCustomer(x: Exec, customerId: string, member: bool
 export async function getVisitorStats(x: Exec, days: number): Promise<VisitorStats> {
   return (await x('query($d:Int){ visitorStats(days:$d){ visitors pageviews funnel{ visited viewedProduct addedToCart startedCheckout purchased } pages{ label count } sources{ label count } devices{ label count } daily{ day visitors pageviews } } }', { d: days })).visitorStats as VisitorStats;
 }
+
+// ── Customer import ─────────────────────────────────────────────────────────
+export async function importCustomers(x: Exec, rows: { emailAddress: string; firstName: string; lastName: string; phoneNumber: string }[]): Promise<MutationResult & { created?: number; existing?: number; invalid?: { line: number; message: string }[] }> {
+  try { const r = (await x('mutation($r:[ImportedCustomer!]!){ importCustomers(rows:$r){ created existing invalid{ line message } } }', { r: rows })).importCustomers as { created: number; existing: number; invalid: { line: number; message: string }[] };
+    const bits = [`${r.created} added`, r.existing ? `${r.existing} already in your customers` : '', r.invalid.length ? `${r.invalid.length} skipped` : ''].filter(Boolean).join(', ');
+    return { ok: true, message: `Import finished: ${bits}.`, ...r }; } catch (e) { return said(e); }
+}
