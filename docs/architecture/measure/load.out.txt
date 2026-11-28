@@ -1,0 +1,6 @@
+{"scenario":"shop: product list (20 items), random of 5 seeded stores","concurrency":16,"requests":336,"errors":0,"rps":22,"p50ms":716,"p95ms":923,"cpuMsPerReq":48.45,"rssMB":796}
+{"scenario":"shop: search \"product\", random of 5 seeded stores","concurrency":16,"requests":7831,"errors":0,"rps":522,"p50ms":30,"p95ms":42,"cpuMsPerReq":2.05,"rssMB":803}
+{"scenario":"shop: add to cart then read cart (anonymous sessions)","concurrency":8,"requests":693,"errors":0,"rps":46,"p50ms":167,"p95ms":238,"cpuMsPerReq":24.63,"rssMB":805}
+{"scenario":"admin: portal product list","concurrency":4,"requests":215,"errors":0,"rps":14,"p50ms":275,"p95ms":365,"cpuMsPerReq":74.79,"rssMB":807}
+{"scenario":"admin: orders list","concurrency":4,"requests":8447,"errors":0,"rps":563,"p50ms":7,"p95ms":11,"cpuMsPerReq":1.89,"rssMB":816}
+{"note":"engine has","stores":200}

@@ -12,7 +12,7 @@ import { bootstrap, bootstrapWorker, generateMigration, runMigrations, mergeConf
 import { TAX_CATEGORY_NAME } from '@oss-commerce/contracts';
 import { populate } from '@vendure/core/cli';
 import { parseEnv } from './cell/env.ts';
-import { buildCellConfig } from './cell/config.ts';
+import { assertCellPlugins, buildCellConfig } from './cell/config.ts';
 import { CellPlugin, vendureWebhookDeps, type CheckoutGate } from './cell/plugin.ts';
 import { liveStripe } from './cell/stripe-live.ts';
 import { MERCHANT_PERMISSIONS } from './cell/merchant-role.ts';
@@ -52,7 +52,9 @@ const markIfNew = async (account: string, id: string) => (await sql(`insert into
 function config(): VendureConfig {
   const sdk = new Stripe(env.STRIPE_SECRET_KEY);
   const deps = vendureWebhookDeps(env.STRIPE_CONNECTED_ACCOUNT_ID, () => conn, markIfNew, { restrict: r => gate.set(false, r), allow: () => gate.set(true) }, () => ctx);
-  return mergeConfig(buildCellConfig(env), {
+  const base = buildCellConfig(env);
+  // mergeConfig REPLACES arrays, so the cell's own plugins (query-complexity hardening, the durable job queue, search) must be carried over explicitly or they silently vanish.
+  const merged = mergeConfig(base, {
     dbConnectionOptions: { migrations: [path.join(__dirname, 'migrations/*.+(js|ts)')] },
     assetOptions: ASSET_LIMITS,
     // /health: the process is up (used by the host's restart check, deliberately independent of the database so a database blip does not restart the engine).
@@ -66,8 +68,9 @@ function config(): VendureConfig {
           const checks = { database, checkout, ...providerChecks }; const ready = Object.values(checks).every(Boolean) && allLaunchChecksPass(providerChecks);
           r.status(ready ? 200 : 503).json({ ready, checks });
         } }] } as VendureConfig['apiOptions'],
-    plugins: [...(assets ? [assetPlugin(assets)] : []), DefaultSchedulerPlugin.init(), PackRefillPlugin, CatalogueFieldsPlugin, CellPlugin.init({ stripe: liveStripe(env.STRIPE_SECRET_KEY, sdk), sdk, account: env.STRIPE_CONNECTED_ACCOUNT_ID, webhookSecret: env.STRIPE_WEBHOOK_SECRET, feeBp: env.FEE_BP, refundsReturnFee: env.REFUNDS_RETURN_FEE === 'true', storeId: env.STORE_ID, publishableKey: extra.PUBLISHABLE_KEY, checkoutGate: gate, controlSecret: extra.CONTROL_SECRET, portalUrl: env.PORTAL_URL }, deps)],
+    plugins: [...(base.plugins ?? []), ...(assets ? [assetPlugin(assets)] : []), DefaultSchedulerPlugin.init(), PackRefillPlugin, CatalogueFieldsPlugin, CellPlugin.init({ stripe: liveStripe(env.STRIPE_SECRET_KEY, sdk), sdk, account: env.STRIPE_CONNECTED_ACCOUNT_ID, webhookSecret: env.STRIPE_WEBHOOK_SECRET, feeBp: env.FEE_BP, refundsReturnFee: env.REFUNDS_RETURN_FEE === 'true', storeId: env.STORE_ID, publishableKey: extra.PUBLISHABLE_KEY, checkoutGate: gate, controlSecret: extra.CONTROL_SECRET, portalUrl: env.PORTAL_URL }, deps)],
   });
+  assertCellPlugins(merged); return merged;
 }
 /** Internal work (webhooks, first-time setup) runs as the platform's superadmin. Merchants never get this identity. */
 async function wire(app: { get: <T>(t: any) => T }) {

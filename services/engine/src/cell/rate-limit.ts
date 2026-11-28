@@ -33,13 +33,13 @@ export class RateLimit implements NestInterceptor {
     if (context.getType<string>() !== 'graphql') return next.handle();
     const gql = GqlExecutionContext.create(context); const info = gql.getInfo(); const field: string = info.fieldName;
     if (info.parentType.name !== 'Mutation') return next.handle();
-    const req = gql.getContext().req;
-    if (field === 'login') { const u = String(gql.getArgs().username ?? '').trim().toLowerCase(); const s = Math.max(BY_USER.hit(`u:${u}`), BY_ADDR.hit(`a:${addr(req)}`)); if (s) throw wait(s); }
-    if (field === 'changeMyPassword') { const s = BY_PASSWORD.hit(`p:${req?.user?.id ?? req?.session?.user?.id ?? addr(req)}`); if (s) throw wait(s); }
-    if (field === 'requestStaffPasswordReset') { const e = String(gql.getArgs().email ?? '').trim().toLowerCase(); const s = Math.max(BY_RESET.hit(`r:${e}`), BY_ADDR.hit(`a:${addr(req)}`)); if (s) throw wait(s); }
-    if (field === 'submitReview') { const i = gql.getArgs().input ?? {}; const s = Math.max(BY_REVIEW.hit(`v:${addr(req)}`), BY_REVIEW_EMAIL.hit(`e:${String(i.email ?? '').toLowerCase()}`)); if (s) throw wait(s); }
-    if (field === 'trackVisit') { if (BY_VISIT.hit(`t:${addr(req)}`)) return of(true); return next.handle(); }   // over the limit: accepted and ignored, so a storefront page never has an error to handle
-    if (field === 'acceptStaffToken') { const s = BY_ADDR.hit(`t:${addr(req)}`); if (s) throw wait(s); }
+    const req = gql.getContext().req; const ch = String(req?.headers?.['vendure-token'] ?? '');   // every limit is per merchant: one merchant's traffic, or an attack on it, can never lock anyone out of another
+    if (field === 'login') { const u = String(gql.getArgs().username ?? '').trim().toLowerCase(); const s = Math.max(BY_USER.hit(`${ch}|u:${u}`), BY_ADDR.hit(`${ch}|a:${addr(req)}`)); if (s) throw wait(s); }
+    if (field === 'changeMyPassword') { const s = BY_PASSWORD.hit(`${ch}|p:${req?.user?.id ?? req?.session?.user?.id ?? addr(req)}`); if (s) throw wait(s); }
+    if (field === 'requestStaffPasswordReset') { const e = String(gql.getArgs().email ?? '').trim().toLowerCase(); const s = Math.max(BY_RESET.hit(`${ch}|r:${e}`), BY_ADDR.hit(`${ch}|a:${addr(req)}`)); if (s) throw wait(s); }
+    if (field === 'submitReview') { const i = gql.getArgs().input ?? {}; const s = Math.max(BY_REVIEW.hit(`${ch}|v:${addr(req)}`), BY_REVIEW_EMAIL.hit(`${ch}|e:${String(i.email ?? '').toLowerCase()}`)); if (s) throw wait(s); }
+    if (field === 'trackVisit') { if (BY_VISIT.hit(`${ch}|t:${addr(req)}`)) return of(true); return next.handle(); }   // over the limit: accepted and ignored, so a storefront page never has an error to handle
+    if (field === 'acceptStaffToken') { const s = BY_ADDR.hit(`${ch}|t:${addr(req)}`); if (s) throw wait(s); }
     return next.handle();
   }
 }

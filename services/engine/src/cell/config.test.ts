@@ -28,3 +28,11 @@ test('config: shoppers see out / low / in stock around the configured level, nev
   assert.equal((buildCellConfig(parseEnv({ ...base, LOW_STOCK_AT: '2' })) as any).catalogOptions.stockDisplayStrategy.lowAt, 2);
   assert.equal((buildCellConfig(parseEnv(base)) as any).catalogOptions.stockDisplayStrategy.lowAt, 5);
 });
+
+test('boot refuses a configuration that lost the cell\'s own plugins (mergeConfig replaces arrays)', async () => {
+  const { mergeConfig } = await import('@vendure/core'); const { assertCellPlugins, buildCellConfig } = await import('./config.ts');
+  const env: any = { APP_ENV: 'development', CHANNEL_TOKEN: 'x'.repeat(20), DATABASE_URL: 'postgres://u@h/db', SUPERADMIN_USER: 'ops', SUPERADMIN_PASSWORD: 'long-random-pass-1', COOKIE_SECRET: 'c'.repeat(40), STORE_ID: 'store_x', CELL_ID: 'cell_x', STRIPE_SECRET_KEY: 'sk_test_x', STRIPE_WEBHOOK_SECRET: 'whsec_x', STRIPE_CONNECTED_ACCOUNT_ID: 'acct_x', FEE_BP: 50, LOW_STOCK_AT: 5, REFUNDS_RETURN_FEE: 'true' };
+  const base = buildCellConfig(env); assert.doesNotThrow(() => assertCellPlugins(base));
+  const broken = mergeConfig(base, { plugins: [{ name: 'Cell' }] as any }); assert.throws(() => assertCellPlugins(broken), /HardenPlugin.*job queue.*DefaultSearchPlugin/s, 'the old bug is caught');
+  const carried = mergeConfig(base, { plugins: [...(base.plugins ?? []), { name: 'Cell' }] as any }); assert.doesNotThrow(() => assertCellPlugins(carried));
+});

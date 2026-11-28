@@ -1,0 +1,5 @@
+Engine resident memory, process tree (MB), Postgres 16 local, MODE=both (API + worker in one process), 200 merchants already in the database:
+  npx tsx src/main.ts          (as the Dockerfile CMD runs it)  294 MB after boot (318 MB with the corrected plugin set measured on a fresh database)
+  node --import tsx src/main.ts (single process)               230 MB after boot
+Plugin-set effect (fresh database, no merchants): before the plugin fix 288 MB / 0.001 vCPU idle; after 318 MB / 0.005 vCPU idle.
+Boot to /ready: 2.9 s.  Store provisioning: 0.44 to 0.57 s each (scale-stores.out.txt).  Under load with 200 merchants: 800 to 825 MB (load.out.txt).

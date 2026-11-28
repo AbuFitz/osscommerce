@@ -1,0 +1,7 @@
+{"stores":0,"rss":321,"ticks":843,"db":"13"}
+{"stores":1,"rssMB":329,"dbMB":13,"lastProvisionMs":568,"avgProvisionMs":568}
+{"stores":10,"rssMB":356,"dbMB":13,"lastProvisionMs":461,"avgProvisionMs":480}
+{"stores":25,"rssMB":384,"dbMB":13,"lastProvisionMs":432,"avgProvisionMs":459}
+{"stores":50,"rssMB":386,"dbMB":13,"lastProvisionMs":431,"avgProvisionMs":445}
+{"stores":100,"rssMB":434,"dbMB":13,"lastProvisionMs":425,"avgProvisionMs":436}
+{"stores":200,"rssMB":626,"dbMB":14,"lastProvisionMs":463,"avgProvisionMs":440}

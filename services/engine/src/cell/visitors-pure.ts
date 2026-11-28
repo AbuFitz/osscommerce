@@ -14,5 +14,6 @@ export function sourceOf(referrer: string | undefined, ownHost?: string): string
   if (!h || (ownHost && (h === ownHost.toLowerCase().replace(/^www\./, '')))) return 'Direct'; if (SEARCH.test(h)) return 'Search'; if (SOCIAL.test(h)) return 'Social'; return h.slice(0, 60);
 }
 export const deviceOf = (width?: number) => (!width || width <= 0 ? 'd' : width < 640 ? 'm' : width < 1024 ? 't' : 'd');
-export const dailyHash = (secret: string, day: string, address: string, agent: string) => createHash('sha256').update(createHmac('sha256', secret).update(day).digest('hex') + '|' + address + '|' + agent).digest('hex').slice(0, 16);
+/** The merchant is part of the hash, so the same person at two merchants cannot be linked, even by someone who can read the table. */
+export const dailyHash = (secret: string, day: string, address: string, agent: string, merchant = '') => createHash('sha256').update(createHmac('sha256', secret).update(day).digest('hex') + '|' + merchant + '|' + address + '|' + agent).digest('hex').slice(0, 16);
 

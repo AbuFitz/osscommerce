@@ -41,3 +41,14 @@ export function buildCellConfig(env: CellEnv): VendureConfig {
     ],
   };
 }
+
+/**
+ * mergeConfig REPLACES arrays. A cell that merges its own plugins over this base and forgets to carry the base ones along silently loses query-complexity hardening, the durable job queue and search
+ * (this happened: search errored in the running engine while every test, which builds its own config, passed). Boot refuses to continue if any of them is missing.
+ */
+export function assertCellPlugins(config: VendureConfig): void {
+  const names = (config.plugins ?? []).map(p => ((p as { constructor?: { name?: string } }).constructor?.name !== 'Function' ? (p as { constructor?: { name?: string } }).constructor?.name : (p as { name?: string }).name) ?? '');
+  const has = (re: RegExp) => names.some(n => re.test(n));
+  const missing = [['HardenPlugin', /Harden/], ['a job queue plugin', /JobQueue/], ['DefaultSearchPlugin', /Search/]].filter(([, re]) => !has(re as RegExp)).map(([n]) => n);
+  if (missing.length) throw new Error(`Cell configuration is missing ${missing.join(', ')}. Carry the base plugins over when merging (mergeConfig replaces arrays).`);
+}

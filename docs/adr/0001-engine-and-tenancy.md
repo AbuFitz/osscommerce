@@ -1,5 +1,7 @@
 # ADR 0001 — Commerce engine and tenancy model
 
+> **Status: reopened for review (28 November 2026).** The finding below (shopper identity is global) is confirmed, but its root cause is application logic, not the database, and a boundary-scoping fix was proved on a real engine. See `docs/architecture/2026-11-tenancy-and-cell-architecture.md` for the investigation, economics at £39 per month, and a recommendation. No change has been made to the architecture in production.
+
 Status: accepted for pilot build · Date: 2026-11-14 · Supersedes the "preferred for a two-store proof" note in research/01.
 
 ## Decision
