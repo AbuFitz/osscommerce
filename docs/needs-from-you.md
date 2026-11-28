@@ -17,8 +17,9 @@ Everything else is built and tested. Each row is an account, a choice or a setti
 | 11 | **Contact email** | The site shows a provisional address that must be your real one before launch. | Tell me the address | the address |
 | 12 | **Test on a real storefront** | Trade pricing, reviews, visits and search are proven on the engine, not yet through a live storefront checkout. | Once a bespoke storefront exists, I run the end-to-end pass | "A storefront is ready" |
 
-## A decision only you can make
-- **Do customers carry across stores?** Vendure treats a customer as one identity per email address across every store in the same engine. In our design each store has its own engine, so this only matters if two stores ever share an engine. Today each merchant's cell is separate, so it does not bite; if you ever put several merchants on one engine, customer creation at checkout needs the same store-only handling the importer has.
+## A decision only you can make: do shoppers' accounts carry across merchants?
+Vendure keeps one account per email address across **every store that shares an engine**. Tested on a real engine with two stores: a shopper who registers an account at store A cannot be added as a customer at store B (a hand-made order or guest checkout for that email fails with "The email address is not available"), and the message tells store B that the address has an account somewhere. Nothing is merged or leaked beyond that, and the customer importer avoids the problem, but it is a real limit if several merchants share one engine.
+Options: (1) **one engine per merchant** (already how a cell is described; no cross-store accounts at all, simplest and safest); (2) keep a shared engine and **namespace shopper logins per store** (a store-specific identifier behind the scenes, so the same email can have separate accounts at each store); (3) accept shared accounts and rewrite the message. I recommend (1) for launch, or (2) if you want many small merchants on one engine. Tell me which and I will build or confirm it.
 
 ## Decisions I made that you can change
 - **Analytics:** cookieless, aggregate, no personal data, hashes deleted after two days.
