@@ -97,7 +97,7 @@ test('marketing consent comes only from the shopper ticking the box, and it trav
   const no = await checkout('unticked@example.com', false); assert.deepEqual(no.consent, { marketing: false }); const never = await checkout('silent@example.com', undefined); assert.deepEqual(never.consent, { marketing: false }, 'not asked, not agreed');
 });
 
-const control = (body: object, sig?: string | null) => { const b = JSON.stringify(body); return fetch(`http://localhost:${testConfig.apiOptions.port}/control/checkout`, { method: 'POST', headers: { 'content-type': 'application/json', ...(sig === null ? {} : { 'oss-signature': sig ?? sign(CONTROL, b) }) }, body: b }); };
+const control = (body: object, sig?: string | null) => { const b = JSON.stringify({ storeId: 'store_a', ...body }); return fetch(`http://localhost:${testConfig.apiOptions.port}/control/checkout`, { method: 'POST', headers: { 'content-type': 'application/json', ...(sig === null ? {} : { 'oss-signature': sig ?? sign(CONTROL, b) }) }, body: b }); };
 test('control plane can block and re-allow checkout; unsigned, forged and out-of-order calls cannot', async () => {
   await toArrangingPayment('gate@example.com');
   assert.equal((await control({ allowed: false, sequence: 1 }, null)).status, 401); assert.equal((await control({ allowed: false, sequence: 1 }, sign('x'.repeat(43), '{}'))).status, 401); assert.equal(gate.allowed, true);

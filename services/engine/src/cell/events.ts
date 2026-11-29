@@ -8,6 +8,9 @@ import { CellPlugin } from './plugin.ts';
 
 /** Records buyer/merchant-relevant order transitions to the outbox, delivers them, and sweeps for any transition whose event was lost
  *  (a crash between the order commit and the subscriber). The sweep makes delivery at-least-once without needing a distributed transaction. */
+/** The channel that identifies an order's merchant: its own channel on a shared cell, or the default channel on a dedicated cell (which has no other). On a shared cell the default channel has no merchant, so nothing is attributed to it. */
+const merchantChannel = <T extends { code: string }>(channels: T[] | undefined) => channels?.find(c => c.code !== DEFAULT_CHANNEL_CODE) ?? channels?.[0];
+
 @Injectable()
 export class OutboxService implements OnApplicationBootstrap, OnApplicationShutdown {
   private timer?: NodeJS.Timeout; private store!: TypeOrmOutbox;
@@ -23,7 +26,7 @@ export class OutboxService implements OnApplicationBootstrap, OnApplicationShutd
   async record(orderId: string | number, toState: string) {
     const order = await this.conn.rawConnection.getRepository(Order).findOne({ where: { id: orderId as any }, relations: ['customer', 'channels', 'lines', 'lines.productVariant', 'surcharges', 'fulfillments'] }); if (!order) return;
     // The customer row holds the merchant-scoped identity; what leaves the engine (email, webhook, consent ledger) must hold the plain address.
-    const channel = order.channels?.find(c => c.code !== DEFAULT_CHANNEL_CODE); const code = channel?.code; if (order.customer && code) order.customer.emailAddress = toPlainFor(code, order.customer.emailAddress) ?? '';
+    const channel = merchantChannel(order.channels); const code = channel?.code; if (order.customer && code) order.customer.emailAddress = toPlainFor(code, order.customer.emailAddress) ?? '';
     // The merchant is the one that owns the order's channel, whatever job or request triggered this: a background sweep over a whole cell attributes every event to its own merchant.
     const merchant = channel ? await CellPlugin.options.merchants.forChannelOrNull(channel.id) : null; if (!merchant) return;
     const ev = fromOrderState(merchant.storeId, order, toState, '1');
@@ -33,7 +36,7 @@ export class OutboxService implements OnApplicationBootstrap, OnApplicationShutd
   async sweep(sinceDays = 7) {
     const since = new Date(Date.now() - sinceDays * 86400_000);
     const orders = await this.conn.rawConnection.getRepository(Order).createQueryBuilder('o').leftJoinAndSelect('o.channels', 'chn').where('o.state IN (:...s) AND o.updatedAt > :since', { s: ['PaymentSettled', 'Shipped', 'Cancelled'], since }).getMany();
-    let added = 0; for (const o of orders) { const ch = o.channels?.find(c => c.code !== DEFAULT_CHANNEL_CODE); const merchant = ch ? await CellPlugin.options.merchants.forChannelOrNull(ch.id) : null; if (!merchant) continue; const before = await this.store.has(`${merchant.storeId}:${o.code}:${o.state}:1`); if (!before) { await this.record(o.id, o.state); added++; } } return added;
+    let added = 0; for (const o of orders) { const ch = merchantChannel(o.channels); const merchant = ch ? await CellPlugin.options.merchants.forChannelOrNull(ch.id) : null; if (!merchant) continue; const before = await this.store.has(`${merchant.storeId}:${o.code}:${o.state}:1`); if (!before) { await this.record(o.id, o.state); added++; } } return added;
   }
   tick(o: NonNullable<typeof CellPlugin.options.outbox>) { const d: DispatcherDeps = { store: this.store, cellId: o.cellId, secret: o.secret, url: o.url, post: o.post, onAlert: o.onAlert }; return flush(d); }
   get outbox() { return this.store; }
