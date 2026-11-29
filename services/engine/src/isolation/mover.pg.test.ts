@@ -14,6 +14,12 @@ const PGURL = (db: string) => `postgres://postgres@${process.env.TEST_PG_HOST ??
 const SRC = 'e2e_harness_ts', TGT = 'mover_target';
 const e = twoMerchantEngine(__filename); const { m, shop } = e;
 let src: pg.Client, dst: pg.Client, admin: pg.Client;
+
+/** Changes a row's primary key and every reference to it (foreign-key triggers are switched off for the transaction). */
+async function renumber(db: pg.Client, table: string, oldId: number, newId: number) {
+  const refs = (await db.query(`select cl.relname child, a.attname col from pg_constraint c join pg_class cl on cl.oid = c.conrelid join pg_class cf on cf.oid = c.confrelid join pg_attribute a on a.attrelid = c.conrelid and a.attnum = c.conkey[1] where c.contype = 'f' and cf.relname = $1 and array_length(c.conkey, 1) = 1`, [table])).rows;
+  await db.query('begin'); await db.query(`set local session_replication_role = replica`); await db.query(`update "${table}" set id = $2 where id = $1`, [oldId, newId]); for (const r of refs) await db.query(`update "${r.child}" set "${r.col}" = $2 where "${r.col}" = $1`, [oldId, newId]); await db.query('commit');
+}
 const seeded: Record<Who, { email: string; password: string; orderCode: string; productName: string }> = {} as any;
 
 async function paidOrder(k: Who, email: string, password: string) {
@@ -37,6 +43,11 @@ before(async () => {
   await admin.query(`drop database if exists ${TGT}`); await admin.query(`create database ${TGT} template ${SRC}`);
   src = new pg.Client({ connectionString: PGURL(SRC) }); dst = new pg.Client({ connectionString: PGURL(TGT) }); await src.connect(); await dst.connect();
   for (const k of ['A', 'B']) await discardMerchant(dst, `store-${k.toLowerCase()}`);          // the target starts with the platform and no merchants
+  // Cells allocate ids from their own ranges, so the target differs from the source in exactly the ways that matter: its default channel has a DIFFERENT id, and it has NO root collection yet (a cell makes
+  // its root when its first collection is made). Both are arranged here, with triggers off for the renumbering only.
+  await renumber(dst, 'channel', (await dst.query(`select id from channel where code = '__default_channel__'`)).rows[0].id, 7_000_001);
+  const roots = (await dst.query(`select id from collection where "isRoot" = true`)).rows.map(r => r.id); await dst.query('begin'); await dst.query(`set local session_replication_role = replica`);
+  for (const id of roots) { await dst.query(`delete from collection_closure where id_ancestor = $1 or id_descendant = $1`, [id]); await dst.query(`delete from collection_channels_channel where "collectionId" = $1`, [id]); await dst.query(`delete from collection_translation where "baseId" = $1`, [id]); await dst.query(`delete from collection where id = $1`, [id]); } await dst.query('commit');
 });
 after(async () => { await src?.end(); await dst?.end(); await admin?.query(`drop database if exists ${TGT}`).catch(() => {}); await admin?.end(); });
 
