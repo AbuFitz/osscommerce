@@ -19,7 +19,7 @@ export function controlMiddleware(o: { secret: string; gates: CheckoutGates; mer
     if (!verify(o.secret, raw, String(req.headers['oss-signature'] ?? ''))) { res.status(401).json({ error: 'unauthorized' }); return; }
     let json: unknown; try { json = JSON.parse(raw || '{}'); } catch { res.status(400).json({ error: 'invalid' }); return; }
     const b = Body.safeParse(json); if (!b.success) { res.status(400).json({ error: 'invalid' }); return; }
-    if (!(await o.merchants.forStore(b.data.storeId))) { res.status(404).json({ error: 'unknown store' }); return; }
+    if (!(await o.merchants.storeExists(b.data.storeId))) { res.status(404).json({ error: 'unknown store' }); return; }
     const key = `${b.data.storeId}:${b.data.source as CheckoutGateSource}`; if (b.data.sequence < (last.get(key) ?? -1)) { res.status(200).json({ stale: true }); return; }
     last.set(key, b.data.sequence); await o.gates.for(b.data.storeId).set(b.data.allowed, b.data.reason, b.data.source); clearFreezeCache(); res.status(200).json({ ok: true });
   });

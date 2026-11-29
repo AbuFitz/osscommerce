@@ -41,6 +41,13 @@ test('while a merchant is being migrated it is read-only on both APIs, others ar
   assert.equal((await gate('B', 'migration', true)).status, 200); await new Promise(r => setTimeout(r, 1100)); assert.ok((await addItem('B')).data?.addItemToOrder, 'writes work again once the migration gate reopens');
 });
 
+test('a merchant that has not connected Stripe yet can still be paused, frozen and reopened (store state does not depend on payments being set up)', async () => {
+  assert.equal((await control('/control/merchant', { storeId: m.A.storeId, channelCode: m.A.channelCode, account: null, publishableKey: '' })).status, 200);      // account removed: payments are not set up
+  assert.equal((await gate('A', 'migration', false)).status, 200, 'the freeze reaches a merchant with no connected account'); assert.equal((await gate('A', 'migration', true)).status, 200);
+  assert.equal((await control('/control/checkout', { storeId: 'store_nobody', allowed: false, sequence: Date.now(), source: 'merchant' })).status, 404, 'an unknown store is still refused');
+  assert.equal((await control('/control/merchant', { storeId: m.A.storeId, channelCode: m.A.channelCode, account: m.A.account, publishableKey: `pk_${'A'}` })).status, 200);
+});
+
 test('suspension and the merchant\'s own pause close checkout but do not freeze editing: they are different things from a migration', async () => {
   for (const source of ['platform', 'merchant']) {
     assert.equal((await gate('A', source, false)).status, 200); await new Promise(r => setTimeout(r, 1100));

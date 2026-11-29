@@ -20,17 +20,19 @@ export interface MerchantDirectory {
   forStore(storeId: string): Promise<Merchant | null>;
   /** The store a channel belongs to, whether or not payments are set up for it yet. Used to apply store-level state (freeze, suspension) to merchants that are not yet taking payments. */
   storeIdForChannel(channelId: ID): Promise<string | null>;
+  /** Is this store registered on this cell, whether or not payments are set up yet? A merchant that has not connected Stripe still has to be pausable, suspendable and movable. */
+  storeExists(storeId: string): Promise<boolean>;
 }
 
 /** One merchant for every channel. Valid only for a dedicated cell (exactly one merchant by construction) and for tests. */
 export function soleMerchant(m: Omit<Merchant, 'channelId'>): MerchantDirectory {
   const one = (channelId: ID): Merchant => ({ ...m, channelId: String(channelId) });
-  return { async forChannel(id) { return one(id); }, async forChannelOrNull(id) { return one(id); }, async forAccount(a) { return a === m.account ? { ...m, channelId: '*' } : null; }, async forStore(s) { return s === m.storeId ? { ...m, channelId: '*' } : null; }, async storeIdForChannel() { return m.storeId; } };
+  return { async forChannel(id) { return one(id); }, async forChannelOrNull(id) { return one(id); }, async forAccount(a) { return a === m.account ? { ...m, channelId: '*' } : null; }, async forStore(s) { return s === m.storeId ? { ...m, channelId: '*' } : null; }, async storeIdForChannel() { return m.storeId; }, async storeExists(s) { return s === m.storeId; } };
 }
 /** An explicit table of merchants, for tests. */
 export function fixedMerchants(list: Merchant[]): MerchantDirectory {
   const by = (f: (m: Merchant) => boolean) => list.find(f) ?? null;
-  return { async forChannel(id) { const m = by(x => x.channelId === String(id)); if (!m) throw new MerchantNotConfigured(); return m; }, async forChannelOrNull(id) { return by(x => x.channelId === String(id)); }, async forAccount(a) { return by(x => x.account === a); }, async forStore(s) { return by(x => x.storeId === s); }, async storeIdForChannel(id) { return by(x => x.channelId === String(id))?.storeId ?? null; } };
+  return { async forChannel(id) { const m = by(x => x.channelId === String(id)); if (!m) throw new MerchantNotConfigured(); return m; }, async forChannelOrNull(id) { return by(x => x.channelId === String(id)); }, async forAccount(a) { return by(x => x.account === a); }, async forStore(s) { return by(x => x.storeId === s); }, async storeIdForChannel(id) { return by(x => x.channelId === String(id))?.storeId ?? null; }, async storeExists(s) { return !!by(x => x.storeId === s); } };
 }
 
 /** The cell's own table of merchants. A connected account belongs to exactly one merchant and a channel to exactly one merchant: both are unique, so a misconfiguration cannot make two merchants share an account. */
@@ -53,6 +55,7 @@ export class DbMerchants implements MerchantDirectory {
   async forChannel(id: ID) { const m = await this.forChannelOrNull(id); if (!m) throw new MerchantNotConfigured(); return m; }
   async forAccount(a: string) { return this.cached(`a:${a}`, async () => this.to(await this.repo().findOne({ where: { account: a } }))); }
   async forStore(s: string) { return this.cached(`s:${s}`, async () => this.to(await this.repo().findOne({ where: { storeId: s } }))); }
+  async storeExists(storeId: string) { return !!(await this.repo().findOne({ where: { storeId } })); }
   async storeIdForChannel(id: ID) { return (await this.repo().findOne({ where: { channelId: String(id) } }))?.storeId ?? null; }
   /** Register or update a merchant. Refuses to move a connected account or a channel from one merchant to another. */
   async upsert(m: { storeId: string; channelId: string; account: string | null; publishableKey: string }) {
