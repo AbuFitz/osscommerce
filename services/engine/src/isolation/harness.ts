@@ -23,7 +23,7 @@ import type { PaymentIntentLite, StripePort } from '../cell/stripe-port.ts';
 export type Who = 'A' | 'B';
 export interface Merchant { token: string; channelId: string; channelCode: string; storeId: string; account: string; ownerEmail: string; ownerPassword: string; x: ReturnType<typeof httpExec> }
 
-export function twoMerchantEngine(testFile: string) {
+export function twoMerchantEngine(testFile: string, opts: { limits?: { maxConcurrent: number; ratePerSecond: number } } = {}) {
   const dir = path.join(path.dirname(testFile), `.tmp-${path.basename(testFile).replace(/\W/g, '_')}`); fs.mkdirSync(dir, { recursive: true }); registerInitializer('postgres', new PostgresInitializer());
   const intents = new Map<string, PaymentIntentLite & { account: string }>(); let n = 0;
   const stripe: StripePort = {
@@ -40,7 +40,7 @@ export function twoMerchantEngine(testFile: string) {
     authOptions: { requireVerification: false, tokenMethod: 'bearer', superadminCredentials: { identifier: 'ops', password: 'long-random-pass' } },
     plugins: [ScopedIdentityPlugin, DefaultSearchPlugin.init({ bufferUpdates: false }), DefaultJobQueuePlugin.init({ useDatabaseForBuffer: true, pollInterval: 200 }), DefaultSchedulerPlugin.init(), PackRefillPlugin, CatalogueFieldsPlugin,
       AssetServerPlugin.init({ route: 'assets', assetUploadDir: path.join(dir, 'assets') }),
-      CellPlugin.init({ stripe, sdk: new Stripe('sk_test_x'), webhookSecrets: ['whsec_test_platform'], merchants, gates, sharedCell: true, controlSecret: CONTROL, portalUrl: 'https://portal.example' },
+      CellPlugin.init({ stripe, sdk: new Stripe('sk_test_x'), webhookSecrets: ['whsec_test_platform'], merchants, gates, sharedCell: true, controlSecret: CONTROL, ...(opts.limits ? { limits: { ...opts.limits, exemptTokens: [testConfig.defaultChannelToken as string] }, metricsSnapshot: async (d: any) => ({ cell: 'test', at: new Date().toISOString(), process: { cpuSeconds: 0, wallSeconds: 1, memoryBytes: process.memoryUsage().rss, uptimeSeconds: 1 }, db: { connections: 0, idle: 0, waiting: 0, sizeBytes: null }, queue: { pending: 0, failed: 0 }, latencyP95Ms: d.p95Ms, errorRate: d.errorRate, windowSeconds: d.windowSeconds, merchants: Object.entries(d.merchants).map(([t, u]: any) => ({ storeId: t === m.A?.token ? m.A.storeId : t === m.B?.token ? m.B.storeId : 'unknown', ...u })) }) } : {}), portalUrl: 'https://portal.example' },
         vendureWebhookPlatform({ merchants, conn: () => env.server.app.get(TransactionalConnection), markIfNew, gates, ctx: () => opCtx }))],
   }));
   const g = (s: string) => parse(s);
@@ -68,5 +68,5 @@ export function twoMerchantEngine(testFile: string) {
   async function stop() { await env.server.destroy(); fs.rmSync(dir, { recursive: true, force: true }); }
   /** The platform operator (superadmin) on the default channel. */
   const operator = (query: string, variables?: any) => adminRaw(null, operatorToken, query, variables);
-  return { ...env, g, raw, m, start, stop, shop, shopRaw, adminRaw, operator, A, BASE, SHOP_URL, ADMIN_URL, intents, defaultToken: testConfig.defaultChannelToken as string };
+  return { ...env, g, raw, m, start, stop, CONTROL, operatorBearer: () => operatorToken, shop, shopRaw, adminRaw, operator, A, BASE, SHOP_URL, ADMIN_URL, intents, defaultToken: testConfig.defaultChannelToken as string };
 }

@@ -2,11 +2,12 @@ import express from 'express';
 import { z } from 'zod';
 import { verify } from './outbox.ts';
 import type { CheckoutGateSource } from './plugin.ts';
+import { clearFreezeCache } from './freeze-guard.ts';
 import type { CheckoutGates, MerchantDirectory } from './merchants.ts';
 
 export const CONTROL_PATH = '/control/checkout';
 export const MERCHANT_PATH = '/control/merchant';
-const Body = z.object({ storeId: z.string().min(3).max(100), allowed: z.boolean(), reason: z.string().max(200).optional(), sequence: z.number().int().nonnegative(), source: z.enum(['payments', 'merchant']).default('payments') });
+const Body = z.object({ storeId: z.string().min(3).max(100), allowed: z.boolean(), reason: z.string().max(200).optional(), sequence: z.number().int().nonnegative(), source: z.enum(['payments', 'merchant', 'platform', 'migration']).default('payments') });
 const MerchantBody = z.object({ storeId: z.string().min(3).max(100), channelCode: z.string().min(1).max(100), account: z.string().startsWith('acct_').max(60).nullable(), publishableKey: z.string().max(200).default('') });
 
 /** Control plane -> cell: switch one checkout restriction source on or off FOR ONE MERCHANT. Signed, replay-limited, and ordered per (merchant, source) so a late
@@ -20,7 +21,7 @@ export function controlMiddleware(o: { secret: string; gates: CheckoutGates; mer
     const b = Body.safeParse(json); if (!b.success) { res.status(400).json({ error: 'invalid' }); return; }
     if (!(await o.merchants.forStore(b.data.storeId))) { res.status(404).json({ error: 'unknown store' }); return; }
     const key = `${b.data.storeId}:${b.data.source as CheckoutGateSource}`; if (b.data.sequence < (last.get(key) ?? -1)) { res.status(200).json({ stale: true }); return; }
-    last.set(key, b.data.sequence); await o.gates.for(b.data.storeId).set(b.data.allowed, b.data.reason, b.data.source); res.status(200).json({ ok: true });
+    last.set(key, b.data.sequence); await o.gates.for(b.data.storeId).set(b.data.allowed, b.data.reason, b.data.source); clearFreezeCache(); res.status(200).json({ ok: true });
   });
   return r;
 }

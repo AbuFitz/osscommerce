@@ -37,6 +37,17 @@ const sql = (q: string, p: unknown[] = []) => conn.rawConnection.query(q, p);
 const STATE_DDL = `create table if not exists oss_processed_event (account text not null, event_id text not null, seen_at timestamptz not null default now(), primary key (account, event_id));
 create table if not exists oss_cell_state (key text primary key, value jsonb not null, updated_at timestamptz not null default now());`;
 const merchants = new DbMerchants(() => conn); const gates = new DbGates(sql);
+const storeByToken = new Map<string, string | null>();
+let lastCpu = process.cpuUsage(); let lastWall = Date.now();
+/** What this cell carries and what each merchant on it costs: read by the control plane's collector through the signed /control/metrics route (which resets the per-merchant window). */
+async function metricsSnapshot(drain: { windowSeconds: number; merchants: Record<string, { requests: number; busyMs: number; errors: number; throttled: number }>; p95Ms: number; errorRate: number }) {
+  const cpu = process.cpuUsage(lastCpu); const wall = Date.now() - lastWall; lastCpu = process.cpuUsage(); lastWall = Date.now();
+  const pool = (conn.rawConnection.driver as unknown as { master?: { totalCount: number; idleCount: number; waitingCount: number } }).master;
+  const [size] = await sql('select pg_database_size(current_database())::bigint as b').catch(() => [{ b: null }]); const [q] = await sql(`select count(*) filter (where state in ('PENDING','RETRYING','RUNNING'))::int as pending, count(*) filter (where state = 'FAILED')::int as failed from job_record`).catch(() => [{ pending: 0, failed: 0 }]);
+  const merchantsOut: { storeId: string; requests: number; busyMs: number; errors: number; throttled: number }[] = [];
+  for (const [token, u] of Object.entries(drain.merchants)) { if (!storeByToken.has(token)) storeByToken.set(token, (await sql(`select m."storeId" s from oss_merchant m join channel c on c.id::text = m."channelId" where c.token = $1`, [token]))[0]?.s ?? null); const storeId = storeByToken.get(token); if (storeId) merchantsOut.push({ storeId, ...u }); }
+  return { cell: env.CELL_ID, at: new Date().toISOString(), process: { cpuSeconds: (cpu.user + cpu.system) / 1e6, wallSeconds: wall / 1000, memoryBytes: process.memoryUsage().rss, uptimeSeconds: process.uptime() }, db: { connections: pool?.totalCount ?? 0, idle: pool?.idleCount ?? 0, waiting: pool?.waitingCount ?? 0, sizeBytes: size?.b == null ? null : Number(size.b) }, queue: { pending: q?.pending ?? 0, failed: q?.failed ?? 0 }, latencyP95Ms: drain.p95Ms, errorRate: drain.errorRate, windowSeconds: drain.windowSeconds, merchants: merchantsOut };
+}
 /** A cell created before merchants were per request holds one merchant's settings in its environment and keys its checkout state without a store. On boot those are registered as the cell's merchant
  *  (a dedicated cell stays exactly as it was) and the old checkout keys are re-keyed to that store. Idempotent. Shared cells register merchants through the signed control route instead. */
 async function seedLegacyMerchant() {
@@ -71,7 +82,7 @@ function config(): VendureConfig {
           const checks = { database, checkout, ...providerChecks }; const ready = Object.values(checks).every(Boolean) && allLaunchChecksPass(providerChecks);
           r.status(ready ? 200 : 503).json({ ready, checks });
         } }] } as VendureConfig['apiOptions'],
-    plugins: [...(base.plugins ?? []), ...(assets ? [assetPlugin(assets)] : []), DefaultSchedulerPlugin.init(), PackRefillPlugin, CatalogueFieldsPlugin, CellPlugin.init({ stripe: liveStripe(env.STRIPE_SECRET_KEY, sdk), sdk, webhookSecrets: [env.STRIPE_WEBHOOK_SECRET, ...(process.env.STRIPE_WEBHOOK_SECRET_PREVIOUS ? [process.env.STRIPE_WEBHOOK_SECRET_PREVIOUS] : [])], merchants, gates, upsertMerchant, sharedCell: env.CELL_KIND === 'shared', controlSecret: extra.CONTROL_SECRET, portalUrl: env.PORTAL_URL }, platform)],
+    plugins: [...(base.plugins ?? []), ...(assets ? [assetPlugin(assets)] : []), DefaultSchedulerPlugin.init(), PackRefillPlugin, CatalogueFieldsPlugin, CellPlugin.init({ stripe: liveStripe(env.STRIPE_SECRET_KEY, sdk), sdk, webhookSecrets: [env.STRIPE_WEBHOOK_SECRET, ...(process.env.STRIPE_WEBHOOK_SECRET_PREVIOUS ? [process.env.STRIPE_WEBHOOK_SECRET_PREVIOUS] : [])], merchants, gates, upsertMerchant, metricsSnapshot, sharedCell: env.CELL_KIND === 'shared', ...(env.MERCHANT_MAX_CONCURRENT && env.MERCHANT_RATE_PER_SECOND ? { limits: { maxConcurrent: env.MERCHANT_MAX_CONCURRENT, ratePerSecond: env.MERCHANT_RATE_PER_SECOND, exemptTokens: [env.CHANNEL_TOKEN] } } : {}), controlSecret: extra.CONTROL_SECRET, portalUrl: env.PORTAL_URL }, platform)],
   });
   assertCellPlugins(merged, { identity: env.IDENTITY_SCOPING === 'on' }); return merged;
 }
