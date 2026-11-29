@@ -34,6 +34,27 @@ jobs:
         with: { node-version: 22 }
       - run: npm ci --prefix services/engine
       - run: npm run proof:isolation --prefix services/engine
+  # THE TENANT-ISOLATION GATE. Real PostgreSQL, a real shared engine, two merchants, every API. It must pass before any engine change, any Vendure upgrade and any deployment of the engine
+  # (make this job a required status check on main and staging in the repository settings). It is deliberately not allowed to be skipped, retried until green, or marked allowed-to-fail.
+  tenant-isolation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:16
+        env: { POSTGRES_HOST_AUTH_METHOD: trust }
+        ports: ['5544:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci
+      - run: npm ci --prefix services/engine
+      - name: Isolation suites (identity, payments, schema audit, admin operation matrix, shop and admin isolation, jobs)
+        working-directory: services/engine
+        run: npx tsx --test --test-concurrency=1 src/identity/*.test.ts src/isolation/*.test.ts src/cell/payments-isolation.pg.test.ts src/cell/tenancy.test.ts src/cell/adversarial.test.ts
   automation:
     runs-on: ubuntu-latest
     timeout-minutes: 15

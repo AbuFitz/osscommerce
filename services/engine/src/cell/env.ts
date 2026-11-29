@@ -14,6 +14,8 @@ const Base = z.object({
   SUPERADMIN_USER: z.string().min(1), SUPERADMIN_PASSWORD: z.string().min(1),
   COOKIE_SECRET: z.string().min(32),
   /** Merchant-scoped shopper identity (src/identity). 'on' for every shared cell. A cell that already holds shopper accounts must run `identity:rescope --apply` BEFORE this is switched on, or those shoppers cannot sign in. */
+  /** 'shared': many merchants on this engine (each its own channel). 'dedicated': exactly one merchant, on the default channel. Shared cells require IDENTITY_SCOPING=on. */
+  CELL_KIND: z.enum(['dedicated', 'shared']).default('dedicated'),
   IDENTITY_SCOPING: z.enum(['on', 'off']).default('on'),
   STRIPE_SECRET_KEY: z.string().startsWith('sk_'), STRIPE_WEBHOOK_SECRET: z.string().startsWith('whsec_'),
   /** Legacy single-merchant setting: a dedicated cell registers this merchant at boot. Shared cells leave it unset and register merchants through the signed control route. */
@@ -31,5 +33,6 @@ export function parseEnv(raw: Record<string, string | undefined>): CellEnv {
   if (e.APP_ENV !== 'production' && /^(sk|rk)_live_/.test(e.STRIPE_SECRET_KEY)) throw new Error('A live Stripe key must never run outside production.');
   if (prodLike && (e.SUPERADMIN_USER === 'superadmin' || e.SUPERADMIN_PASSWORD === 'superadmin')) throw new Error('Default superadmin credentials are not allowed.');
   if (e.APP_ENV === 'production' && e.NEXT_PUBLIC_OSS_DEMO) throw new Error('Demo mode must not be set in production.');
+  if (e.CELL_KIND === 'shared' && e.IDENTITY_SCOPING !== 'on') throw new Error('A shared cell requires IDENTITY_SCOPING=on: without it, one shopper account would be shared by every merchant.');
   return e;
 }

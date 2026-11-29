@@ -24,7 +24,10 @@ Provisioning a store is one idempotent routine (`provision-store.ts`, `npm run p
 ## Verified (13 isolation tests in `tenancy.test.ts`, real HTTP, two stores)
 Own catalogue only; read, update and delete of another store's product by id refused; stock of another store's variant untouched and refused; wrong or missing channel header returns nothing of another store; 14 global operations refused; collections, promotions, option groups cross-store refused; customers per store; each store has its own paid order and customer, B cannot read A's order, fulfil, refund (by order id, payment id or order line id), cancel or annotate it, and no refund reaches Stripe; A can still do all of that to their own; reporting totals never include another store's money; the operator can still do global work.
 
-## Not yet covered (still to test or build)
+## Update, 29 November 2026
+Most of the list below has since been built and tested; see `docs/architecture/tenant-isolation.md` (schema audit, full admin-operation matrix, Shop API, jobs, search index, staff links, and a defect in default-channel handling that is now fixed) and `docs/architecture/payments-multi-tenant.md` (webhook routing, per-merchant accounts). Remaining: the database-level second line of defence, still deferred, with the reasons recorded there.
+
+## Not yet covered when this ADR was written
 - **Webhook routing**: today one engine has one connected-account id in its environment. Several merchants on one engine need a per-store lookup (account id to channel) in the webhook and payment code. Not built.
 - **Storefront caches and the Shop API across channels**; the guard covers the Admin API only. Shop API isolation relies on the channel token and needs its own test pass.
 - **Background jobs** carry channel context in Vendure but job payloads are global to the queue; operator-only access is enforced, content isolation is untested.

@@ -14,7 +14,8 @@
     "provision:store": "tsx src/provision-cli.ts",
     "pretest": "bash scripts/test-postgres.sh start",
     "posttest": "true",
-    "test:identity": "bash scripts/test-postgres.sh start && tsx --test --test-concurrency=1 src/identity/*.test.ts"
+    "test:identity": "bash scripts/test-postgres.sh start && tsx --test --test-concurrency=1 src/identity/*.test.ts",
+    "test:isolation": "bash scripts/test-postgres.sh start && tsx --test --test-concurrency=1 src/identity/*.test.ts src/isolation/*.test.ts src/cell/payments-isolation.pg.test.ts src/cell/tenancy.test.ts src/cell/adversarial.test.ts"
   },
   "dependencies": {
     "@apollo/server": "^5.0.0",

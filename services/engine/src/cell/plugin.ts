@@ -1,5 +1,6 @@
 import { APP_INTERCEPTOR } from '@nestjs/core';
 import { TenantGuard } from './tenant-guard.ts';
+import { ShopChannelGuard } from './shop-channel-guard.ts';
 import { LanguageCode, VendurePlugin, PluginCommonModule, Injector, TransactionalConnection, Order, RequestContext, ID } from '@vendure/core';
 import { OssOutbox } from './outbox-entity.ts';
 import { OutboxService } from './events.ts';
@@ -47,6 +48,7 @@ export class MemGate implements CheckoutGate {
 /** Cell-level settings only. Anything specific to one merchant (connected account, publishable key, store id, checkout state) is NOT here: it is resolved per request/event through `merchants` and `gates`. */
 export interface CellPluginOptions { stripe: StripePort; sdk: Stripe; /** Signing secret(s) of the cell's Connect webhook endpoint (platform-level; several only during rotation). */ webhookSecrets: string[];
   merchants: MerchantDirectory; gates: CheckoutGates; /** Writes merchant settings through the signed control route. Absent: the route is not mounted. */ upsertMerchant?: (b: { storeId: string; channelCode: string; account: string | null; publishableKey: string }) => Promise<void>;
+  /** True on a shared cell (many merchants, each with its own channel): the default channel is then the platform's and is closed to the Shop API. */ sharedCell?: boolean;
   controlSecret?: string; /** Where emailed staff links point: the merchant portal's address. Without it, invitations are refused. */ portalUrl?: string;
   outbox?: { cellId: string; secret: string; url: string; post(url: string, init: { body: string; headers: Record<string, string> }): Promise<{ status: number }>; intervalMs?: number; onAlert?: (m: string) => void } }
 
@@ -54,7 +56,7 @@ export interface CellPluginOptions { stripe: StripePort; sdk: Stripe; /** Signin
 @VendurePlugin({
   imports: [PluginCommonModule],
   entities: [OssMerchant, OssOutbox, OssActivity, OssStaffToken, OssSegment, OssReview, OssTrade, OssVisit, OssPageDay],
-  providers: [OutboxService, ActivityService, StaffService, PrivacyService, DescriptionGuard, SegmentService, ReviewService, TradeService, VisitorService, CustomerImportService, { provide: APP_INTERCEPTOR, useClass: TenantGuard }, { provide: APP_INTERCEPTOR, useClass: RateLimit }],
+  providers: [OutboxService, ActivityService, StaffService, PrivacyService, DescriptionGuard, SegmentService, ReviewService, TradeService, VisitorService, CustomerImportService, { provide: APP_INTERCEPTOR, useClass: TenantGuard }, { provide: APP_INTERCEPTOR, useClass: ShopChannelGuard }, { provide: APP_INTERCEPTOR, useClass: RateLimit }],
   shopApiExtensions: { schema: gql`${print(shopApiExtensions)}\n${print(reviewShopExtensions)}\n${print(visitorShopExtensions)}`, resolvers: [PaymentSessionResolver, ReviewShopResolver, VisitorShopResolver] },
   adminApiExtensions: { schema: gql`${print(stockApiExtensions)}\n${print(staffApiExtensions)}\n${print(privacyApiExtensions)}\n${print(segmentApiExtensions)}\n${print(reviewAdminExtensions)}\n${print(tradeApiExtensions)}\n${print(visitorAdminExtensions)}\n${print(customerImportExtensions)}`, resolvers: [...STOCK_RESOLVERS, StaffResolver, PrivacyResolver, SegmentResolver, ReviewAdminResolver, TradeResolver, VisitorAdminResolver, CustomerImportResolver] },
   configuration: (config) => {

@@ -71,7 +71,7 @@ function config(): VendureConfig {
           const checks = { database, checkout, ...providerChecks }; const ready = Object.values(checks).every(Boolean) && allLaunchChecksPass(providerChecks);
           r.status(ready ? 200 : 503).json({ ready, checks });
         } }] } as VendureConfig['apiOptions'],
-    plugins: [...(base.plugins ?? []), ...(assets ? [assetPlugin(assets)] : []), DefaultSchedulerPlugin.init(), PackRefillPlugin, CatalogueFieldsPlugin, CellPlugin.init({ stripe: liveStripe(env.STRIPE_SECRET_KEY, sdk), sdk, webhookSecrets: [env.STRIPE_WEBHOOK_SECRET, ...(process.env.STRIPE_WEBHOOK_SECRET_PREVIOUS ? [process.env.STRIPE_WEBHOOK_SECRET_PREVIOUS] : [])], merchants, gates, upsertMerchant, controlSecret: extra.CONTROL_SECRET, portalUrl: env.PORTAL_URL }, platform)],
+    plugins: [...(base.plugins ?? []), ...(assets ? [assetPlugin(assets)] : []), DefaultSchedulerPlugin.init(), PackRefillPlugin, CatalogueFieldsPlugin, CellPlugin.init({ stripe: liveStripe(env.STRIPE_SECRET_KEY, sdk), sdk, webhookSecrets: [env.STRIPE_WEBHOOK_SECRET, ...(process.env.STRIPE_WEBHOOK_SECRET_PREVIOUS ? [process.env.STRIPE_WEBHOOK_SECRET_PREVIOUS] : [])], merchants, gates, upsertMerchant, sharedCell: env.CELL_KIND === 'shared', controlSecret: extra.CONTROL_SECRET, portalUrl: env.PORTAL_URL }, platform)],
   });
   assertCellPlugins(merged, { identity: env.IDENTITY_SCOPING === 'on' }); return merged;
 }
