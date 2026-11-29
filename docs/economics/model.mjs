@@ -35,7 +35,7 @@ const A = {   // assumptions [A]
   emailsPerMerchantMonth: 600, imagesGBPerMerchant: 1, egressGBPerMerchantMonth: 2,
   vercelUsagePerMerchantUSD: 0.5,                              // storefront hosting usage beyond the platform credit
   obsPerMerchantUSD: 0.02, backupDumpsPerMerchantUSD: 0.01,    // nightly dump to R2 + log/metric volume
-  cellMerchantCap: 250, cellApiReplicas: 2, cellApiGB: 1.5, cellApiVcpuReserved: 1, cellWorkerGB: 0.5, cellWorkerVcpu: 0.1, cellDbCU: 1, cellRedis: 10,
+  cellApiReplicas: 2, cellApiGB: 1.5, cellApiVcpuReserved: 1, cellWorkerGB: 0.5, cellWorkerVcpu: 0.1, cellDbCU: 1, cellRedis: 10,
   dedicatedShareOfHybrid: 0.02, dedicatedGB: 1.0, dedicatedDbCU: 0.5,
   controlPlane: { dbCU: 0.5, dbGB: 5, gatewayReplicas: 2, gatewayGB: 0.3, workerGB: 0.5, vcpu: 0.1 },
   contingency: 0.15,
@@ -61,12 +61,13 @@ function sharedCells(n, { dedicatedShare = 0 } = {}) {
   const shared = Math.round(n * (1 - dedicatedShare)); const dedicatedN = n - shared;
   const memCap = Math.floor((A.cellApiGB - ENGINE.idleGB) * 1024 / ENGINE.perMerchantLoadedMB);                                       // memory-bound merchants per API replica [M-derived]
   const peakCap = Math.floor((A.cellApiVcpuReserved * A.cellApiReplicas) / (WORK.peakShareOfMerchants * PEAK_VCPU));                  // merchants whose simultaneous peaks fit the CPU reserved
-  const cap = Math.min(A.cellMerchantCap, memCap, peakCap); const cells = Math.max(1, Math.ceil(shared / cap));
+  // NO assumed merchant count: the bound is whichever MEASURED resource runs out first. Production capacity is set from load-test profiles (docs/architecture/cell-orchestration.md), never from this figure.
+  const cap = Math.min(memCap, peakCap); const cells = Math.max(1, Math.ceil(shared / cap));
   const perCell = railway(A.cellApiGB * A.cellApiReplicas + A.cellWorkerGB, ENGINE.idleVcpu * (A.cellApiReplicas + 1) + (NORMAL_VCPU * Math.min(shared, cap)) + A.cellWorkerVcpu)
     + neon(A.cellDbCU, 730 / 30, Math.min(shared, cap) * A.merchantGB, Math.min(shared, cap) * A.merchantHistoryGB);
   const redis = usd(R.upstashFixed250) * cells;
   const dedic = dedicatedN ? dedicatedCost(dedicatedN) : { compute: 0, database: 0, queueAndCache: 0 };
-  return { cells, cap, capBy: cap === peakCap ? 'peak CPU' : cap === memCap ? 'memory' : 'the cap', compute: perCell * cells * 0.62 + dedic.compute, database: perCell * cells * 0.38 + dedic.database, queueAndCache: redis + dedic.queueAndCache, shared: perMerchantShared(n) + fixedPlatform(n) };
+  return { cells, cap, capBy: cap === peakCap ? 'peak CPU' : 'memory', compute: perCell * cells * 0.62 + dedic.compute, database: perCell * cells * 0.38 + dedic.database, queueAndCache: redis + dedic.queueAndCache, shared: perMerchantShared(n) + fixedPlatform(n) };
 }
 const dedicatedCost = n => ({ compute: railway(A.dedicatedGB * 2, (ENGINE.idleVcpu + NORMAL_VCPU) * 2) * n, database: neon(A.dedicatedDbCU, 730 / 30, A.merchantGB * 8, A.merchantHistoryGB * 8) * n, queueAndCache: usd(R.upstashFixed250) / 10 * n });
 
