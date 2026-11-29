@@ -104,6 +104,18 @@ begin
 end $$;
 revoke all on function cp.switch_store_cell(uuid) from public;
 
+-- Undo a cut-over (only from 'switched'): routing goes back to the cell the migration started from, which still holds the merchant's data until its retention ends.
+create function cp.revert_store_cell(p_migration uuid) returns void language plpgsql security definer set search_path = cp, pg_temp as $$
+declare m cp.store_migrations;
+begin
+  select * into m from cp.store_migrations where migration_id = p_migration for update;
+  if not found or m.state <> 'switched' then raise exception 'only a switched migration can be reverted' using errcode = 'check_violation'; end if;
+  update cp.stores set cell_id = m.from_cell, updated_at = now() where store_id = m.store_id and cell_id = m.to_cell;
+  if not found then raise exception 'store is no longer on the cell this migration switched to' using errcode = 'check_violation'; end if;
+  update cp.store_migrations set state = 'rolled_back', updated_at = now() where migration_id = p_migration;
+end $$;
+revoke all on function cp.revert_store_cell(uuid) from public;
+
 -- The orchestrator: privileged over cells, operations and migrations, with no access to merchant records beyond routing.
 create role oss_orchestrator nologin;
 grant usage on schema cp to oss_orchestrator;
@@ -112,7 +124,7 @@ grant select, insert on cp.cell_metrics, cp.merchant_usage, cp.cell_health to os
 -- Routing columns only: no organisation, payment or entitlement data.
 grant select (store_id, cell_id, region, lifecycle, updated_at), update (cell_id, lifecycle, updated_at) on cp.stores to oss_orchestrator;
 create policy orchestrator_routing on cp.stores to oss_orchestrator using (true) with check (true);
-grant execute on function cp.switch_store_cell(uuid), cp.route_store(text) to oss_orchestrator;
+grant execute on function cp.switch_store_cell(uuid), cp.revert_store_cell(uuid), cp.route_store(text) to oss_orchestrator;
 grant usage on all sequences in schema cp to oss_orchestrator;
 
 insert into cp.schema_migrations(version) values ('0021_cell_orchestration') on conflict do nothing;

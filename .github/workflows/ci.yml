@@ -88,8 +88,8 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm }
       - run: npm ci
-      - run: npm run typecheck -w @oss-commerce/storefront-sdk && npm run typecheck -w @oss-commerce/gateway && npm run typecheck -w @oss-commerce/provisioning && npm run typecheck -w @oss-commerce/payments && npm run typecheck -w @oss-commerce/integrations && npm run typecheck -w @oss-commerce/handoff && npm run typecheck -w @oss-commerce/checkout && npm run typecheck -w @oss-commerce/inventory
-      - run: npm test -w @oss-commerce/storefront-sdk && npm test -w @oss-commerce/provisioning && npm test -w @oss-commerce/payments && npm test -w @oss-commerce/integrations && npm test -w @oss-commerce/handoff && npm test -w @oss-commerce/checkout && npm test -w @oss-commerce/inventory
+      - run: npm run typecheck -w @oss-commerce/storefront-sdk && npm run typecheck -w @oss-commerce/gateway && npm run typecheck -w @oss-commerce/provisioning && npm run typecheck -w @oss-commerce/payments && npm run typecheck -w @oss-commerce/integrations && npm run typecheck -w @oss-commerce/handoff && npm run typecheck -w @oss-commerce/checkout && npm run typecheck -w @oss-commerce/inventory && npm run typecheck -w @oss-commerce/cells
+      - run: npm test -w @oss-commerce/storefront-sdk && npm test -w @oss-commerce/provisioning && npm test -w @oss-commerce/payments && npm test -w @oss-commerce/integrations && npm test -w @oss-commerce/handoff && npm test -w @oss-commerce/checkout && npm test -w @oss-commerce/inventory && npm test -w @oss-commerce/cells
       - name: Control-plane migrations and registry tests
         env: { PGPASSWORD: test }
         run: |
@@ -97,6 +97,8 @@ jobs:
           for f in infra/control-plane/migrations/*.sql; do psql -h localhost -U postgres -d cp_test -v ON_ERROR_STOP=1 -q -f "$f"; done
           psql -h localhost -U postgres -d cp_test -v ON_ERROR_STOP=1 -q -f infra/control-plane/tests/storefronts.test.sql
           psql -h localhost -U postgres -d cp_test -v ON_ERROR_STOP=1 -q -f infra/control-plane/tests/payments.test.sql
+          psql -h localhost -U postgres -d cp_test -v ON_ERROR_STOP=1 -q -f infra/control-plane/tests/cells.test.sql
+          CP_TEST_DATABASE_URL=postgres://postgres:test@localhost:5432/cp_test npm test -w @oss-commerce/cells
           TEST_DATABASE_URL=postgres://postgres:test@localhost:5432/cp_test npm test -w @oss-commerce/gateway
   portal-interactions:
     runs-on: ubuntu-latest
