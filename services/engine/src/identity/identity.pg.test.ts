@@ -130,8 +130,10 @@ test('coverage audit: every argument in both APIs that can carry an email or log
 const db = () => server.app.get(TransactionalConnection).rawConnection;
 const ADMIN_Q = (k: 'A' | 'B') => m[k].x;
 const registerAndVerify = async (k: 'A' | 'B', email: string, password: string, first = 'Shopper') => {
+  const before = mails.length;                                      // only an email produced by THIS registration counts: an earlier one for the same address holds a token that is no longer valid
   const r = await shop(k, REGISTER, { i: { emailAddress: email, firstName: first, lastName: 'Test', password } }); assert.equal(r.data.registerCustomerAccount.__typename, 'Success', JSON.stringify(r));
-  const mail = await mailFor('verify', `store-${k.toLowerCase()}`, email); assert.ok(mail); const v = await shop(k, VERIFY, { t: mail!.token }); assert.equal(v.data.verifyCustomerAccount.__typename, 'CurrentUser'); return v;
+  let mail: (typeof mails)[number] | undefined; for (let i = 0; i < 40 && !mail; i++) { mail = mails.slice(before).filter(q => q.kind === 'verify' && q.channel === `store-${k.toLowerCase()}` && unscopeEmail(q.identifier, q.channel) === email).pop(); if (!mail) await new Promise(r => setTimeout(r, 100)); }
+  assert.ok(mail, 'a verification email for this registration'); const v = await shop(k, VERIFY, { t: mail!.token }); assert.equal(v.data.verifyCustomerAccount.__typename, 'CurrentUser', JSON.stringify(v)); return v;
 };
 const countUsers = async (email: string) => Number((await db().query(`select count(*)::int n from "user" where "deletedAt" is null and identifier like $1`, [`${email.split('@')[0]}+o%@${email.split('@')[1]}`]))[0].n);
 const countCustomers = async (email: string) => Number((await db().query(`select count(*)::int n from customer where "deletedAt" is null and "emailAddress" like $1`, [`${email.split('@')[0]}+o%@${email.split('@')[1]}`]))[0].n);
