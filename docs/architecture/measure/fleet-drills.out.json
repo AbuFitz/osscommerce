@@ -1,19 +1,19 @@
 {
  "measuredOn": "local sandbox: 4 vCPU, 16 GB, engine and PostgreSQL on one host, no network between them",
- "at": "2026-11-29T22:22:22.220Z",
+ "at": "2026-11-29T23:14:23.375Z",
  "provision": {
   "ops": [
    {
     "cell": "cell1",
     "kind": "shared",
     "state": "succeeded",
-    "seconds": 17.4
+    "seconds": 16.8
    },
    {
     "cell": "cell2",
     "kind": "shared",
     "state": "succeeded",
-    "seconds": 17.2
+    "seconds": 17
    },
    {
     "cell": "cell3",
@@ -22,7 +22,7 @@
     "seconds": 17.4
    }
   ],
-  "totalSeconds": 52,
+  "totalSeconds": 51.2,
   "ranges": [
    {
     "cell": "cell1",
@@ -49,22 +49,30 @@
  },
  "idle": {
   "cpu": [
-   0.003241293532338309,
-   0.0034598102845731405,
-   0.0023457314028956567,
-   0.002168746879680479,
-   0.06256611776447106,
-   0.07740518962075849,
-   0.0035400549039181434,
-   0.003681806838033442
+   0.002577584059775841,
+   0.005146566791510611,
+   0.0019780384327427007,
+   0.002014474669328675,
+   0.14397704017968554,
+   0.005170202146244073,
+   0.003520469296055916,
+   0.003083603693536312
   ],
-  "memoryMB": 244,
+  "memoryMB": 260,
   "dbConnections": 6,
-  "transactionsPerSecondAtIdle": 27.6,
+  "transactionsPerSecondAtIdle": 26.77,
   "queriesSeenWhileIdle": [
    [
+    "START TRANSACTION",
+    4
+   ],
+   [
+    "autovacuum: VACUUM ANALYZE pg_catalog.pg_class",
+    1
+   ],
+   [
     "SELECT \"record\".\"createdAt\" AS \"record_createdAt\", \"record\".\"updatedAt",
-    3
+    1
    ]
   ],
   "note": "transactions per second against the cell database with no traffic: anything above 0 on a polling interval means a scale-to-zero database never sleeps"
@@ -76,14 +84,14 @@
   ],
   "rps": 10,
   "seconds": 40,
-  "requests": 397,
+  "requests": 398,
   "p50ms": 46,
-  "p95ms": 69,
-  "p99ms": 95,
+  "p95ms": 68,
+  "p99ms": 79,
   "errors": 0,
-  "cpuMean": 0.382,
+  "cpuMean": 0.38,
   "cpuMsPerRequest": 36,
-  "memoryMB": 314,
+  "memoryMB": 339,
   "dbConnections": 10,
   "note": "open loop at a fixed rate; cpuMsPerRequest is CPU beyond idle per request of the mixed workload"
  },
@@ -91,86 +99,86 @@
   {
    "concurrency": 4,
    "seconds": 20,
-   "requests": 787,
-   "rps": 39.4,
-   "p50ms": 105,
-   "p95ms": 179,
-   "p99ms": 241,
+   "requests": 810,
+   "rps": 40.5,
+   "p50ms": 102,
+   "p95ms": 168,
+   "p99ms": 201,
    "errors": 0,
    "throttled": 0,
-   "cpuMean": 1.033,
-   "cpuMax": 1.056,
-   "memoryMB": 533,
+   "cpuMean": 1.022,
+   "cpuMax": 1.052,
+   "memoryMB": 542,
    "dbConnections": 10,
-   "serverP95": 188,
+   "serverP95": 167,
    "queue": 0
   },
   {
    "concurrency": 8,
    "seconds": 20,
-   "requests": 744,
-   "rps": 37.2,
-   "p50ms": 168,
-   "p95ms": 545,
-   "p99ms": 595,
+   "requests": 788,
+   "rps": 39.4,
+   "p50ms": 155,
+   "p95ms": 512,
+   "p99ms": 553,
    "errors": 0,
    "throttled": 0,
-   "cpuMean": 0.998,
-   "cpuMax": 1.018,
-   "memoryMB": 712,
+   "cpuMean": 0.976,
+   "cpuMax": 1.006,
+   "memoryMB": 577,
    "dbConnections": 10,
-   "serverP95": 471,
+   "serverP95": 433,
    "queue": 0
   },
   {
    "concurrency": 16,
    "seconds": 20,
-   "requests": 811,
-   "rps": 40.6,
-   "p50ms": 284,
-   "p95ms": 1029,
-   "p99ms": 1092,
+   "requests": 765,
+   "rps": 38.3,
+   "p50ms": 307,
+   "p95ms": 1104,
+   "p99ms": 1198,
    "errors": 0,
    "throttled": 0,
-   "cpuMean": 0.975,
-   "cpuMax": 1.008,
-   "memoryMB": 735,
+   "cpuMean": 0.998,
+   "cpuMax": 1.021,
+   "memoryMB": 621,
    "dbConnections": 10,
-   "serverP95": 840,
+   "serverP95": 907,
    "queue": 0
   },
   {
    "concurrency": 32,
    "seconds": 20,
-   "requests": 792,
-   "rps": 39.6,
-   "p50ms": 576,
-   "p95ms": 2147,
-   "p99ms": 2306,
+   "requests": 769,
+   "rps": 38.5,
+   "p50ms": 594,
+   "p95ms": 2136,
+   "p99ms": 2393,
    "errors": 0,
    "throttled": 0,
-   "cpuMean": 0.937,
-   "cpuMax": 0.995,
-   "memoryMB": 736,
+   "cpuMean": 0.938,
+   "cpuMax": 1.001,
+   "memoryMB": 643,
    "dbConnections": 10,
-   "serverP95": 1775,
+   "serverP95": 1666,
    "queue": 0
   },
   {
    "concurrency": 64,
    "seconds": 20,
-   "requests": 805,
-   "rps": 40.3,
-   "p50ms": 1105,
-   "p95ms": 4245,
-   "p99ms": 4441,
+   "requests": 842,
+   "rps": 42.1,
+   "p50ms": 1059,
+   "p95ms": 3967,
+   "p99ms": 4260,
    "errors": 0,
    "throttled": 0,
-   "cpuMean": 0.886,
-   "cpuMax": 0.989,
-   "memoryMB": 760,
+   "cpuMean": 0.878,
+   "cpuMax": 0.974,
+   "memoryMB": 649,
    "dbConnections": 10,
-   "serverP95": 3205,
+   "serverP95": 3061,
    "queue": 0
   }
  ],
@@ -182,8 +190,8 @@
    "seconds": 15,
    "requests": 60,
    "p50ms": 40,
-   "p95ms": 58,
-   "p99ms": 67,
+   "p95ms": 59,
+   "p99ms": 65,
    "errors": 0
   },
   "runs": [
@@ -196,85 +204,85 @@
     "flood": {
      "concurrency": 96,
      "seconds": 20,
-     "requests": 4500,
-     "rps": 225,
-     "p50ms": 162,
-     "p95ms": 1725,
-     "p99ms": 4377,
-     "errors": 378,
-     "throttled": 3386
+     "requests": 4270,
+     "rps": 213.5,
+     "p50ms": 166,
+     "p95ms": 1769,
+     "p99ms": 4776,
+     "errors": 358,
+     "throttled": 3212
     },
     "quietRun": {
      "rps": 4,
      "seconds": 20,
      "requests": 80,
-     "p50ms": 1631,
-     "p95ms": 5910,
-     "p99ms": 6428,
+     "p50ms": 1613,
+     "p95ms": 6267,
+     "p99ms": 7016,
      "errors": 0
     },
     "usage": [
      {
       "storeId": "mer1",
-      "requests": 788,
-      "busyMs": 1309255,
+      "requests": 750,
+      "busyMs": 1321116,
       "errors": 0,
-      "throttled": 3854
+      "throttled": 3649
      },
      {
       "storeId": "mer2",
       "requests": 97,
-      "busyMs": 169031,
+      "busyMs": 173044,
       "errors": 0,
       "throttled": 0
      }
     ]
    },
    {
-    "label": "derived (4 concurrent, 8 req/s per merchant = 20% of the measured cell throughput)",
+    "label": "derived (4 concurrent, 7 req/s per merchant = 20% of the measured cell throughput)",
     "limits": {
      "maxConcurrent": 4,
-     "ratePerSecond": 8
+     "ratePerSecond": 7
     },
     "flood": {
      "concurrency": 96,
      "seconds": 20,
-     "requests": 33141,
-     "rps": 1657.1,
-     "p50ms": 47,
-     "p95ms": 98,
-     "p99ms": 227,
-     "errors": 3297,
-     "throttled": 29679
+     "requests": 34881,
+     "rps": 1744.1,
+     "p50ms": 46,
+     "p95ms": 91,
+     "p99ms": 214,
+     "errors": 3468,
+     "throttled": 31269
     },
     "quietRun": {
      "rps": 4,
      "seconds": 20,
-     "requests": 79,
-     "p50ms": 94,
-     "p95ms": 517,
-     "p99ms": 882,
+     "requests": 78,
+     "p50ms": 97,
+     "p95ms": 467,
+     "p99ms": 712,
      "errors": 0
     },
     "usage": [
      {
       "storeId": "mer1",
-      "requests": 166,
-      "busyMs": 14159,
+      "requests": 145,
+      "busyMs": 10866,
       "errors": 0,
-      "throttled": 33009
+      "throttled": 34756
      },
      {
       "storeId": "mer2",
-      "requests": 96,
-      "busyMs": 5226,
+      "requests": 95,
+      "busyMs": 5453,
       "errors": 0,
       "throttled": 0
      }
     ]
    }
   ],
-  "derivedPerMerchantRps": 8
+  "derivedPerMerchantRps": 7
  },
  "cellFailure": {
   "markedUnhealthyAfterProbes": 3,
@@ -295,14 +303,14 @@
   "dataIntactAfterRestart": true,
   "before": {
    "products": 40,
-   "orders": 603,
+   "orders": 590,
    "customers": 6,
    "promotions": 0,
    "collections": 1
   },
   "after": {
    "products": 40,
-   "orders": 603,
+   "orders": 590,
    "customers": 6,
    "promotions": 0,
    "collections": 1
@@ -313,7 +321,7 @@
   "rtoSecondsFromDatabaseLossToServing": 6.7,
   "backupState": "succeeded",
   "restoreState": "succeeded",
-  "restoreSeconds": 6.1,
+  "restoreSeconds": 6.2,
   "before": {
    "products": 40,
    "orders": 5,
@@ -333,27 +341,40 @@
   "error": null
  },
  "migration": {
-  "state": "rolled_back",
-  "error": "insert or update on table \"collection_channels_channel\" violates foreign key constraint \"FK_7216ab24077cf5cbece7857dbbd\"",
+  "state": "succeeded",
+  "error": null,
   "from": "cell1",
   "to": "cell4",
-  "seconds": 0.8,
+  "seconds": 1.7,
   "before": {
    "products": 40,
-   "orders": 484,
+   "orders": 479,
    "customers": 6,
    "promotions": 0,
    "collections": 1
   },
-  "after": null,
-  "identical": false,
-  "shopperSignsInOnTarget": null,
+  "after": {
+   "products": 40,
+   "orders": 479,
+   "customers": 6,
+   "promotions": 0,
+   "collections": 1
+  },
+  "identical": true,
+  "shopperSignsInOnTarget": "CurrentUser",
   "steps": [
    "backup:cell1",
    "backup:cell4",
-   "freeze-source"
+   "freeze-source",
+   "copy",
+   "register-target",
+   "verify",
+   "switch",
+   "reindex-target",
+   "open-target",
+   "complete"
   ],
-  "routedTo": "cell1"
+  "routedTo": "cell4"
  },
  "badDeploy": {
   "state": "rolled_back",
@@ -404,20 +425,20 @@
   "cell3 up on :3403",
   "cell1 exited (null)",
   "cell1 exited (null)",
-  "cell2 backup cell2-1795991266997.dump",
+  "cell2 backup cell2-1795994387717.dump",
   "cell2 exited (null)",
   "cell4 up on :3404",
-  "cell1 backup cell1-1795991274227.dump",
-  "cell4 backup cell4-1795991274389.dump",
-  "cell1 backup cell1-1795991274991.dump",
+  "cell1 backup cell1-1795994394950.dump",
+  "cell4 backup cell4-1795994395116.dump",
+  "cell1 backup cell1-1795994397315.dump",
   "cell1 deploy broken-v2",
   "cell1 exited (null)",
   "cell1 exited (1)",
   "cell1 rollback to v1",
-  "cell1 backup cell1-1795991283818.dump",
+  "cell1 backup cell1-1795994405700.dump",
   "cell1 deploy v2",
   "cell1 exited (null)",
-  "cell4 backup cell4-1795991289798.dump",
+  "cell4 backup cell4-1795994411256.dump",
   "cell4 deploy v2",
   "cell4 exited (null)"
  ]

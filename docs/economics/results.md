@@ -6,8 +6,8 @@ Confirmed pricing: **£39/month and a £479 one-off build fee**. No transaction 
 
 - Engine process idle: **318 MB** resident as the Dockerfile runs it (`npx tsx`), **230 MB** as one process; idle CPU **0.005 vCPU**; boot **2.9 s**. [M]
 - One shared engine with 200 merchants provisioned: resident memory 330 -> 626 MB while creating them, **~800 MB under load**; each merchant took 0.45 s to provision; database stayed ~13 MB (rows only). [M]
-- CPU per request (ms of one core): product list **48**, search **2**, add to basket **25**, admin product list **75**. [M]
-- A small merchant (1500 uncached product lists, 3000 searches, 100 basket changes, 150 checkout requests, 200 admin requests a day) needs **0.0011 vCPU on average** and **0.138 vCPU** while peaking. [A workload x M cost]
+- CPU per request (ms of one core): product list **84.63476070528966**, search **3.526448362720403**, add to basket **44.08060453400503**, admin product list **132.2418136020151**. [M]
+- A small merchant (1500 uncached product lists, 3000 searches, 100 basket changes, 150 checkout requests, 200 admin requests a day) needs **0.0020 vCPU on average** and **0.243 vCPU** while peaking. [A workload x M cost]
 
 ## Monthly infrastructure by architecture (normal load, 15% contingency included)
 
@@ -15,23 +15,23 @@ Dedicated-DB range uses how long each merchant's Neon database is awake per day:
 
 | Merchants | A. Engine + DB per merchant, single instance (low / mid / high DB) | A+HA. same, two replicas (mid) | B. Shared cells (cap per cell) | D. Hybrid: shared + 2% dedicated | Revenue/month at £39 |
 |---:|---|---|---|---|---:|
-| 10 | £212 / £244 / £374 | £274 | £282 (1 cell of up to 290, limited by peak CPU) | £282 | £390 |
-| 50 | £417 / £580 / £1,230 | £730 | £318 (1 cell of up to 290, limited by peak CPU) | £374 | £1,950 |
-| 100 | £700 / £1,025 / £2,325 | £1,325 | £388 (1 cell of up to 290, limited by peak CPU) | £501 | £3,900 |
-| 500 | £2,941 / £4,566 / £11,066 | £6,066 | £1,067 (2 cells of up to 290, limited by peak CPU) | £1,631 | £19,500 |
-| 1,000 | £5,768 / £9,018 / £22,019 | £12,019 | £2,019 (4 cells of up to 290, limited by peak CPU) | £3,148 | £39,000 |
-| 5,000 | £28,094 / £44,345 / £109,348 | £59,349 | £8,968 (18 cells of up to 290, limited by peak CPU) | £14,421 | £195,000 |
+| 10 | £212 / £244 / £374 | £275 | £283 (1 cell of up to 164, limited by peak CPU) | £283 | £390 |
+| 50 | £418 / £580 / £1,231 | £731 | £319 (1 cell of up to 164, limited by peak CPU) | £375 | £1,950 |
+| 100 | £701 / £1,026 / £2,326 | £1,328 | £390 (1 cell of up to 164, limited by peak CPU) | £502 | £3,900 |
+| 500 | £2,949 / £4,574 / £11,074 | £6,082 | £1,324 (4 cells of up to 164, limited by peak CPU) | £1,729 | £19,500 |
+| 1,000 | £5,784 / £9,034 / £22,035 | £12,051 | £2,374 (7 cells of up to 164, limited by peak CPU) | £3,343 | £39,000 |
+| 5,000 | £28,174 / £44,425 / £109,428 | £59,508 | £10,485 (31 cells of up to 164, limited by peak CPU) | £15,973 | £195,000 |
 
 ## Per merchant per month, and margin against £39
 
 | Merchants | A single (mid) | A+HA (mid) | B shared cells | D hybrid | B margin | A+HA margin |
 |---:|---:|---:|---:|---:|---:|---:|
-| 10 | £24.42 | £27.42 | £28.25 | £28.25 | 28% | 30% |
-| 50 | £11.59 | £14.59 | £6.36 | £7.49 | 84% | 63% |
-| 100 | £10.25 | £13.25 | £3.88 | £5.01 | 90% | 66% |
-| 500 | £9.13 | £12.13 | £2.13 | £3.26 | 95% | 69% |
-| 1,000 | £9.02 | £12.02 | £2.02 | £3.15 | 95% | 69% |
-| 5,000 | £8.87 | £11.87 | £1.79 | £2.88 | 95% | 70% |
+| 10 | £24.43 | £27.45 | £28.27 | £28.27 | 28% | 30% |
+| 50 | £11.61 | £14.63 | £6.38 | £7.50 | 84% | 62% |
+| 100 | £10.26 | £13.28 | £3.90 | £5.02 | 90% | 66% |
+| 500 | £9.15 | £12.16 | £2.65 | £3.46 | 93% | 69% |
+| 1,000 | £9.03 | £12.05 | £2.37 | £3.34 | 94% | 69% |
+| 5,000 | £8.88 | £11.90 | £2.10 | £3.19 | 95% | 69% |
 
 ## Idle, normal and peak (per month, architecture B shared cells vs A+HA, mid)
 
@@ -40,16 +40,16 @@ Dedicated-DB range uses how long each merchant's Neon database is awake per day:
 
 | Merchants | B idle | B normal | B normal + peak | A+HA idle | A+HA normal | A+HA normal + peak |
 |---:|---:|---:|---:|---:|---:|---:|
-| 10 | £174 | £282 | £283 | £166 | £274 | £274 |
-| 50 | £194 | £318 | £318 | £605 | £730 | £730 |
-| 100 | £227 | £388 | £388 | £1,163 | £1,325 | £1,325 |
-| 500 | £623 | £1,067 | £1,067 | £5,622 | £6,066 | £6,067 |
-| 1,000 | £1,205 | £2,019 | £2,020 | £11,205 | £12,019 | £12,020 |
-| 5,000 | £5,383 | £8,968 | £8,974 | £55,763 | £59,349 | £59,355 |
+| 10 | £174 | £283 | £283 | £166 | £275 | £275 |
+| 50 | £195 | £319 | £319 | £607 | £731 | £731 |
+| 100 | £229 | £390 | £390 | £1,167 | £1,328 | £1,328 |
+| 500 | £880 | £1,324 | £1,325 | £5,638 | £6,082 | £6,083 |
+| 1,000 | £1,560 | £2,374 | £2,376 | £11,237 | £12,051 | £12,053 |
+| 5,000 | £6,899 | £10,485 | £10,495 | £55,923 | £59,508 | £59,519 |
 
 ## Breakdown at 500 merchants (B shared cells, normal)
 
-Compute £197, databases £121, Redis £16, shared (control plane, storefront hosting, email, storage, observability, backups, network) £594; cells 2, up to 290 merchants each, limited by peak CPU.
+Compute £326, databases £200, Redis £32, shared (control plane, storefront hosting, email, storage, observability, backups, network) £594; cells 4, up to 164 merchants each, limited by peak CPU.
 Email at 500 merchants: 300,000 messages a month -> Resend about $240. R2 images £6. Network £40.
 
 ## One-off build fee

@@ -17,7 +17,11 @@ const R = {   // vendor prices (USD) [V]
 };
 
 // Per-request CPU cost of one engine process, milliseconds of CPU per request [M] (docs/architecture/measure/load.out.txt)
-const CPU_MS = { shopProductList: 48, shopSearch: 2, shopCart: 25, adminProductList: 75, adminSmall: 2 };
+const CPU_MS_LOCAL = { shopProductList: 48, shopSearch: 2, shopCart: 25, adminProductList: 75, adminSmall: 2 };
+// Calibration from the fleet drill (docs/architecture/measure/fleet-drills.out.json): a mixed workload at a fixed 10 requests/s cost 35 ms of CPU per request through the real HTTP stack, against 19.9 ms predicted by the
+// per-request figures above, so every per-request figure is scaled by the ratio (1.76). [M]
+const CPU_CALIBRATION = 35 / 19.85;
+const CPU_MS = Object.fromEntries(Object.entries(CPU_MS_LOCAL).map(([k, v]) => [k, v * CPU_CALIBRATION]));
 // Engine process: resident memory and idle CPU [M]
 const ENGINE = { idleGB: 0.318, optimisedGB: 0.230, idleVcpu: 0.005, perMerchantMB: 2, perMerchantLoadedMB: 2.5 };
 // One merchant's workload [A]; per-request costs are [M]. Day = uncached reads reaching the engine (the CDN absorbs the rest).

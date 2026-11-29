@@ -18,7 +18,7 @@ Status: implemented and tested (unit, fault injection, real PostgreSQL, two real
 | Control surface of a cell | engine `/control/checkout`, `/control/merchant`, `/control/reindex`, `/control/metrics`; `HttpCellControl` | signed calls; gate sources `payments`, `merchant`, `platform` (suspension), `migration` (read-only freeze) |
 | Measurement | `packages/cells/src/collector.ts` | cell load and per-merchant usage into the control plane; health with hysteresis (both thresholds are required arguments) |
 | Merchant mover | `services/engine/src/isolation/mover.ts` | copies one merchant between two engine databases from the isolation classification, keeping ids, verified by row counts and content hashes |
-| Id ranges | `services/engine/src/isolation/id-range.ts` | each cell allocates ids from its own slice of the 32-bit space so a merchant keeps its ids when it moves |
+| Id ranges | `services/engine/src/isolation/id-range.ts` | each cell allocates ids from its own slice of the 32-bit space so a merchant keeps its ids when it moves. The boot check looks at the id **sequences** only (a cell that has received merchants holds foreign ids by design) and re-applying the range is a no-op. Each cell's range is recorded in `cp.cells.id_range_index`, unique among live cells; a restore keeps the range of the cell it came from |
 
 ## Operations
 - **Provision**: infrastructure created, cell registered `provisioning`, probed, then `active`. It does not take merchants until opened; opening requires a profile and headroom. A failed probe destroys what was created.
@@ -42,3 +42,7 @@ Proved on two real databases: an engine booted on the copy serves the merchant t
 - **Legacy dedicated cells** (ids from 1) cannot be moved into ranged cells without renumbering; the copy refuses. Merchants on legacy cells need a database-level move to another dedicated cell, or a one-off renumbering migration. No real merchant is on one.
 - **Automatic acting on noisy-neighbour advice.** Throttling is automatic (bulkhead); moving and dedicated placement are recommendations until measured behaviour justifies automating them.
 - **A scheduler** that runs the collector, health checks and backups: the functions exist (`collectCell`, `checkHealth`, `backupCell`); wiring them to a timer belongs with the deployed orchestrator service.
+
+
+## Validation
+See `phase-5-validation.md`: real Railway and Neon measurements, the local fleet drills (cell failure, database recovery, migration, deploy rollback, noisy neighbour) and the eight defects they found and fixed.

@@ -31,8 +31,14 @@ test('applying the range again on a cell that already holds data does not rewind
   const r = await applyIdRange(c, { index: 1, size: 1000 }, true); assert.deepEqual(r.conflicts, []); const next = (await c.query(`insert into tag (value) values ('third') returning id`)).rows[0].id;
   assert.ok(next > b && next > a, `the third id (${next}) comes after the existing ones (${a}, ${b}); a re-run must not reuse ids`); await c.query(`delete from tag`);
 });
-test('a cell that already holds ids outside the range refuses it, and the boot check names what is wrong', async () => {
-  const c = dbs[0]; await c.query(`delete from tag`); await c.query(`insert into tag (id, value) values (5, 'low')`); const r = await applyIdRange(c, { index: 1, size: 1000 }, true); assert.ok(r.conflicts.some(x => /tag holds ids 5\.\.5/.test(x)), r.conflicts.join(';'));
-  assert.ok((await checkIdRange(c, { index: 1, size: 1000 })).some(x => /tag: holds ids/.test(x))); await c.query(`delete from tag where id = 5`);
-  assert.ok((await checkIdRange(dbs[1], { index: 7, size: 1000 })).length > 0, 'a cell configured with the wrong range does not pass');
+test('a cell that already holds ids outside the range refuses it the first time; once configured, foreign ids from moved merchants never stop it starting or re-applying', async () => {
+  const c = dbs[0]; await c.query(`delete from tag`); await c.query(`alter sequence ${(await c.query(`select pg_get_serial_sequence('tag','id') s`)).rows[0].s} as integer minvalue 1 maxvalue 2147483647 start with 1 restart with 1`);
+  await c.query(`insert into tag (id, value) values (5, 'low')`); const r = await applyIdRange(c, { index: 1, size: 1000 }, true); assert.ok(r.conflicts.some(x => /tag holds ids 5\.\.5/.test(x)), r.conflicts.join(';'));
+  await c.query(`delete from tag`); assert.deepEqual((await applyIdRange(c, { index: 1, size: 1000 }, true)).conflicts, []);                      // empty: it can be configured
+  // a merchant arrives from the cell that owns 5001..6000: its ids are foreign to this cell's range
+  await c.query(`insert into tag (id, value) values (5500, 'moved in from another cell')`);
+  assert.deepEqual(await checkIdRange(c, { index: 1, size: 1000 }), [], 'the boot check passes: only sequences are checked');
+  const again = await applyIdRange(c, { index: 1, size: 1000 }, true); assert.deepEqual(again.conflicts, [], 're-applying on every deploy is a no-op and does not object to the moved-in rows'); assert.equal((await c.query(`select count(*)::int n from tag where id = 5500`)).rows[0].n, 1);
+  const next = (await c.query(`insert into tag (value) values ('fresh') returning id`)).rows[0].id; assert.ok(next >= 1001 && next <= 2000, `new ids still come from this cell's own range (${next})`); await c.query(`delete from tag`);
+  assert.ok((await checkIdRange(dbs[1], { index: 7, size: 1000 })).length > 0, 'a cell configured with the wrong range does not pass: its sequences are in another range');
 });

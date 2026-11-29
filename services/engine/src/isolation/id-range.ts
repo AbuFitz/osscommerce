@@ -18,15 +18,19 @@ async function serials(db: Client) { return (await db.query(`select c.relname t,
 /** Moves every id sequence into the cell's range. Refuses if any table already holds ids outside it, unless the table is empty. Dry run unless `apply`. */
 export async function applyIdRange(db: Client, r: IdRange, apply: boolean): Promise<{ sequences: number; conflicts: string[] }> {
   assertRangeFits(r); const { lo, hi } = rangeOf(r); const conflicts: string[] = []; const todo: { seq: string; empty: boolean }[] = [];
-  for (const s of await serials(db)) { const row = (await db.query(`select min(id) lo, max(id) hi from "${s.t}"`)).rows[0]; if (row.lo != null && (row.lo < lo || row.hi > hi)) conflicts.push(`${s.t} holds ids ${row.lo}..${row.hi}, outside ${lo}..${hi}`); else todo.push({ seq: s.seq, empty: row.lo == null }); }
+  for (const s of await serials(db)) {
+    // Already configured for this range: nothing to do, and the rows are none of our business. After merchants have been moved in from other cells the table legitimately holds ids from their ranges.
+    const cur = (await db.query(`select min_value::bigint lo, max_value::bigint hi from pg_sequences where schemaname || '.' || sequencename = replace($1, '"', '')`, [s.seq])).rows[0]; if (cur && Number(cur.lo) === lo && Number(cur.hi) === hi) continue;
+    const row = (await db.query(`select min(id) lo, max(id) hi from "${s.t}"`)).rows[0]; if (row.lo != null && (row.lo < lo || row.hi > hi)) conflicts.push(`${s.t} holds ids ${row.lo}..${row.hi}, outside ${lo}..${hi}`); else todo.push({ seq: s.seq, empty: row.lo == null });
+  }
   if (conflicts.length || !apply) return { sequences: todo.length, conflicts };
   await db.query('begin'); try { for (const s of todo) { // Re-running on a cell that already holds data must NEVER rewind a sequence: only an empty table is restarted at the bottom of the range.
       await db.query(`alter sequence ${s.seq} as integer start with ${lo} minvalue ${lo} maxvalue ${hi}${s.empty ? ` restart with ${lo}` : ''}`); } await db.query('commit'); } catch (e) { await db.query('rollback'); throw e; }
   return { sequences: todo.length, conflicts };
 }
-/** Boot check: a cell configured with a range must really be inside it, on every table and every sequence. */
+/** Boot check: every id sequence of a cell configured with a range must allocate inside it. Rows are NOT checked: a cell that has received merchants from other cells holds ids from their ranges by design, and that must never stop it starting. */
 export async function checkIdRange(db: Client, r: IdRange): Promise<string[]> {
   assertRangeFits(r); const { lo, hi } = rangeOf(r); const bad: string[] = [];
-  for (const s of await serials(db)) { const q = (await db.query(`select min_value::bigint lo, max_value::bigint hi from pg_sequences where schemaname || '.' || sequencename = replace($1, '"', '')`, [s.seq])).rows[0]; if (!q || Number(q.lo) < lo || Number(q.hi) > hi) bad.push(`${s.t}: sequence is ${q?.lo}..${q?.hi}, expected within ${lo}..${hi}`); const row = (await db.query(`select min(id) lo, max(id) hi from "${s.t}"`)).rows[0]; if (row.lo != null && (row.lo < lo || row.hi > hi)) bad.push(`${s.t}: holds ids ${row.lo}..${row.hi}`); }
+  for (const s of await serials(db)) { const q = (await db.query(`select min_value::bigint lo, max_value::bigint hi from pg_sequences where schemaname || '.' || sequencename = replace($1, '"', '')`, [s.seq])).rows[0]; if (!q || Number(q.lo) < lo || Number(q.hi) > hi) bad.push(`${s.t}: sequence is ${q?.lo}..${q?.hi}, expected within ${lo}..${hi}`); }
   return bad;
 }

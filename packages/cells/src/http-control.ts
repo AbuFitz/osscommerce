@@ -15,8 +15,8 @@ export class HttpCellControl implements CellControl {
       return { ready: h.ok && r.ok, detail: h.ok && r.ok ? undefined : `health ${h.status}, ready ${r.status}`, version: j.version }; }
     catch (e) { return { ready: false, detail: e instanceof Error ? e.message : String(e) }; }
   }
-  async registerMerchant(c: Cell, m: { storeId: string; channelCode: string; account: string | null; publishableKey: string }) { const r = await this.post(c, '/control/merchant', m); if (!r.ok) throw new Error(`cell refused the merchant (${r.status})`); }
-  async setGate(c: Cell, storeId: string, allowed: boolean, reason: string | undefined, source: GateSource, sequence: number) { const r = await this.post(c, '/control/checkout', { storeId, allowed, reason, sequence, source }); if (!r.ok) throw new Error(`cell refused the gate change (${r.status})`); }
+  async registerMerchant(c: Cell, m: { storeId: string; channelCode: string; account: string | null; publishableKey: string }) { const r = await this.post(c, '/control/merchant', m); if (!r.ok) throw new Error(`cell refused the merchant (${r.status}): ${(await r.text().catch(() => '')).slice(0, 200)}`); }
+  async setGate(c: Cell, storeId: string, allowed: boolean, reason: string | undefined, source: GateSource, sequence: number) { const r = await this.post(c, '/control/checkout', { storeId, allowed, reason, sequence, source }); if (!r.ok) throw new Error(`cell refused the gate change (${r.status}): ${(await r.text().catch(() => '')).slice(0, 200)}`); }
   async reindex(c: Cell, storeId: string) { const r = await this.post(c, '/control/reindex', { storeId }); if (r.status !== 202) throw new Error(`cell could not reindex (${r.status})`); }
   async metrics(c: Cell): Promise<CellMetricsReport> { const r = await this.post(c, '/control/metrics', {}); if (!r.ok) throw new Error(`cell metrics unavailable (${r.status})`); return await r.json() as CellMetricsReport; }
 }
