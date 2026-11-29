@@ -3,6 +3,7 @@ import { TenantGuard } from './tenant-guard.ts';
 import { ShopChannelGuard } from './shop-channel-guard.ts';
 import { MerchantFreezeGuard } from './freeze-guard.ts';
 import { Bulkhead, bulkheadMiddleware } from './bulkhead.ts';
+import { ReindexService, reindexMiddleware, REINDEX_PATH } from './reindex.ts';
 import { metricsMiddleware, METRICS_PATH, type MetricsSnapshot } from './metrics-route.ts';
 import { LanguageCode, VendurePlugin, PluginCommonModule, Injector, TransactionalConnection, Order, RequestContext, ID } from '@vendure/core';
 import { OssOutbox } from './outbox-entity.ts';
@@ -65,7 +66,7 @@ export interface CellPluginOptions { stripe: StripePort; sdk: Stripe; /** Signin
 @VendurePlugin({
   imports: [PluginCommonModule],
   entities: [OssMerchant, OssOutbox, OssActivity, OssStaffToken, OssSegment, OssReview, OssTrade, OssVisit, OssPageDay],
-  providers: [OutboxService, ActivityService, StaffService, PrivacyService, DescriptionGuard, SegmentService, ReviewService, TradeService, VisitorService, CustomerImportService, { provide: APP_INTERCEPTOR, useClass: TenantGuard }, { provide: APP_INTERCEPTOR, useClass: ShopChannelGuard }, { provide: APP_INTERCEPTOR, useClass: MerchantFreezeGuard }, { provide: APP_INTERCEPTOR, useClass: RateLimit }],
+  providers: [ReindexService, OutboxService, ActivityService, StaffService, PrivacyService, DescriptionGuard, SegmentService, ReviewService, TradeService, VisitorService, CustomerImportService, { provide: APP_INTERCEPTOR, useClass: TenantGuard }, { provide: APP_INTERCEPTOR, useClass: ShopChannelGuard }, { provide: APP_INTERCEPTOR, useClass: MerchantFreezeGuard }, { provide: APP_INTERCEPTOR, useClass: RateLimit }],
   shopApiExtensions: { schema: gql`${print(shopApiExtensions)}\n${print(reviewShopExtensions)}\n${print(visitorShopExtensions)}`, resolvers: [PaymentSessionResolver, ReviewShopResolver, VisitorShopResolver] },
   adminApiExtensions: { schema: gql`${print(stockApiExtensions)}\n${print(staffApiExtensions)}\n${print(privacyApiExtensions)}\n${print(segmentApiExtensions)}\n${print(reviewAdminExtensions)}\n${print(tradeApiExtensions)}\n${print(visitorAdminExtensions)}\n${print(customerImportExtensions)}`, resolvers: [...STOCK_RESOLVERS, StaffResolver, PrivacyResolver, SegmentResolver, ReviewAdminResolver, TradeResolver, VisitorAdminResolver, CustomerImportResolver] },
   configuration: (config) => {
@@ -75,6 +76,7 @@ export interface CellPluginOptions { stripe: StripePort; sdk: Stripe; /** Signin
       ...(o.controlSecret ? [{ route: CONTROL_PATH, beforeListen: true, handler: controlMiddleware({ secret: o.controlSecret, gates: o.gates, merchants: o.merchants }) }] : []),
       ...(o.limits ? [{ route: '/shop-api', beforeListen: true, handler: bulkheadMiddleware(CellPlugin.bulkhead!, { exemptTokens: o.limits.exemptTokens }) }, { route: '/admin-api', beforeListen: true, handler: bulkheadMiddleware(CellPlugin.bulkhead!, { exemptTokens: o.limits.exemptTokens }) }] : []),
       ...(o.controlSecret && o.metricsSnapshot ? [{ route: METRICS_PATH, beforeListen: true, handler: metricsMiddleware({ secret: o.controlSecret, snapshot: () => o.metricsSnapshot!(CellPlugin.bulkhead!.drain()) }) }] : []),
+      ...(o.controlSecret ? [{ route: REINDEX_PATH, beforeListen: true, handler: reindexMiddleware({ secret: o.controlSecret, reindex: s => CellPlugin.reindex!(s) }) }] : []),
       ...(o.controlSecret && o.upsertMerchant ? [{ route: MERCHANT_PATH, beforeListen: true, handler: merchantAdminMiddleware({ secret: o.controlSecret, upsert: o.upsertMerchant }) }] : [])];
     config.authOptions.customPermissions = [...(config.authOptions.customPermissions ?? []), ManageStaff, ReadActivity];
     config.shippingOptions.shippingCalculators = [...(config.shippingOptions.shippingCalculators ?? []), ...OSS_CALCULATORS];
@@ -92,7 +94,7 @@ export interface CellPluginOptions { stripe: StripePort; sdk: Stripe; /** Signin
 })
 export class CellPlugin {
   static options: CellPluginOptions;
-  static webhooks: WebhookPlatform; static bulkhead?: Bulkhead;
+  static webhooks: WebhookPlatform; static bulkhead?: Bulkhead; static reindex?: (storeId: string) => Promise<void>;
   static init(o: CellPluginOptions, webhooks: WebhookPlatform) { CellPlugin.options = o; CellPlugin.webhooks = webhooks; CellPlugin.bulkhead = o.limits ? new Bulkhead(o.limits) : undefined; return CellPlugin; }
 }
 

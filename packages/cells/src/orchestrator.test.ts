@@ -64,7 +64,7 @@ test('suspension closes checkout on the merchant\'s cell for that merchant only,
 
 test('migration: backs up both sides, copies, verifies, switches routing, opens the target; the source keeps its data until an approved purge', async () => {
   const w = await world(); const r = await w.o.migrateStore(migrateArgs('m1')); assert.equal(r.state, 'succeeded', r.error); assert.equal((await w.reg.getStore('s1'))!.cellId, 'B'); assert.equal((await w.reg.getStore('s2'))!.cellId, 'A', 'other merchants stay');
-  assert.deepEqual(w.mover.rows('B', 's1'), ['s1:product', 's1:order', 's1:customer']); assert.ok(w.mover.rows('A', 's1'), 'the source still holds the data');
+  assert.deepEqual(w.mover.rows('B', 's1'), ['s1:product', 's1:order', 's1:customer']); assert.ok(w.mover.rows('A', 's1'), 'the source still holds the data'); assert.deepEqual(w.control.reindexed, ['B/s1'], 'the target was reindexed before it opened');
   assert.ok(!w.control.closed('B', 's1', 'migration'), 'target is open'); assert.ok(w.control.closed('A', 's1', 'migration'), 'the old cell stays closed for this merchant');
   assert.equal((await w.reg.backups('A')).filter(b => b.kind === 'pre_migration').length, 1); assert.equal((await w.reg.backups('B')).filter(b => b.kind === 'pre_migration').length, 1);
   const mig = [...w.reg.migrations.values()][0]; await assert.rejects(w.o.purgeMigratedSource({ migrationId: mig.migrationId, by: 'ops', approved: false }), (e: OrchestrationError) => e.code === 'approval_required'); assert.ok(w.mover.rows('A', 's1'));
@@ -77,7 +77,7 @@ test('migration: a corrupt copy is caught by verification and nothing moves', as
 });
 
 test('migration: a failure injected at EVERY step ends with the merchant back on the source, unfrozen, no stray copy, routing unchanged (or reverted)', async () => {
-  const points = ['backup:A', 'backup:B', 'register:B', 'gate:B:migration:close', 'gate:A:migration:close', 'copy', 'verify', 'gate:B:migration:open'];
+  const points = ['backup:A', 'backup:B', 'gate:A:migration:close', 'copy', 'register:B', 'gate:B:migration:close', 'verify', 'reindex:B', 'gate:B:migration:open'];
   for (const p of points) {
     const w = await world(); if (p === 'copy' || p === 'verify') w.mover.failAt.add(p); else if (p.startsWith('backup')) w.infra.failAt.add(p); else w.control.failAt.add(p);
     const r = await w.o.migrateStore(migrateArgs(`m-${p}`)); assert.equal(r.state, 'rolled_back', `${p}: ${r.error}`);

@@ -139,11 +139,13 @@ export class Orchestrator {
       mig = (await this.d.reg.getOperation(op.opId)).params.migrationId ? await this.d.reg.getMigration(String((await this.d.reg.getOperation(op.opId)).params.migrationId)) : await this.d.reg.createMigration(r.storeId, from.cellId, to.cellId, op.opId);
       await this.d.reg.recordStepParam?.(op.opId, 'migrationId', mig.migrationId); const id = mig.migrationId;
       for (const c of [from, to]) await this.step(op, `backup:${c.cellId}`, async () => { const b = await this.d.infra.backup(c.cellId); await this.d.reg.addBackup({ cellId: c.cellId, kind: 'pre_migration', ref: b.ref, takenAt: this.now }); });
-      await this.step(op, 'register-target', async () => { await this.d.control.registerMerchant(to, { storeId: r.storeId, channelCode: r.channelCode, account: r.account, publishableKey: r.publishableKey }); await this.gate(to, r.storeId, false, 'migration in progress', 'migration'); flags.registered = true; await this.d.reg.setMigration(id, 'target_ready'); });
       await this.step(op, 'freeze-source', async () => { await this.gate(from, r.storeId, false, 'migration in progress', 'migration'); flags.frozen = true; await this.d.reg.setMigration(id, 'source_frozen'); });
-      await this.step(op, 'copy', async () => { await this.d.mover.copy(from, to, r.storeId); flags.copied = true; await this.d.reg.setMigration(id, 'copied'); });
+      await this.step(op, 'copy', async () => { flags.copied = true; await this.d.mover.copy(from, to, r.storeId); await this.d.reg.setMigration(id, 'copied'); });
+      // the copy creates the merchant's channel on the target, so it can only be registered (and closed) after it
+      await this.step(op, 'register-target', async () => { flags.registered = true; await this.d.control.registerMerchant(to, { storeId: r.storeId, channelCode: r.channelCode, account: r.account, publishableKey: r.publishableKey }); await this.gate(to, r.storeId, false, 'migration in progress', 'migration'); await this.d.reg.setMigration(id, 'target_ready'); });
       await this.step(op, 'verify', async () => { const rep = await this.d.mover.verify(from, to, r.storeId); if (!rep.ok) throw new OrchestrationError(`the copy does not match the source: ${rep.mismatches.slice(0, 5).join('; ')}`, 'verify_failed'); await this.d.reg.setMigration(id, 'verified', { counts: rep.counts }); });
       await this.step(op, 'switch', async () => { await this.d.reg.switchStoreCell(id); flags.switched = true; });
+      await this.step(op, 'reindex-target', () => this.d.control.reindex(to, r.storeId));
       await this.step(op, 'open-target', async () => { await this.gate(to, r.storeId, true, undefined, 'migration'); });
       await this.step(op, 'complete', async () => { await this.d.reg.setMigration(id, 'completed'); });
       void doneSteps;

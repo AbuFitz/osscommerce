@@ -23,8 +23,10 @@ import type { PaymentIntentLite, StripePort } from '../cell/stripe-port.ts';
 export type Who = 'A' | 'B';
 export interface Merchant { token: string; channelId: string; channelCode: string; storeId: string; account: string; ownerEmail: string; ownerPassword: string; x: ReturnType<typeof httpExec> }
 
-export function twoMerchantEngine(testFile: string, opts: { limits?: { maxConcurrent: number; ratePerSecond: number } } = {}) {
-  const dir = path.join(path.dirname(testFile), `.tmp-${path.basename(testFile).replace(/\W/g, '_')}`); fs.mkdirSync(dir, { recursive: true }); registerInitializer('postgres', new PostgresInitializer());
+/** Uses an existing database as it is: no drop, no schema sync, no population. For booting an engine on a database a migration has just filled. */
+class KeepDatabase extends PostgresInitializer { constructor(private name: string) { super(); } async init(_file: string, o: any) { o.database = this.name; o.synchronize = false; (this as any).client = await (this as any).getPostgresConnection({ ...o, database: 'postgres' }); return o; } async populate(fn: () => Promise<void>) { /* already populated */ void fn; } }
+export function twoMerchantEngine(testFile: string, opts: { limits?: { maxConcurrent: number; ratePerSecond: number }; attachTo?: string; port?: number } = {}) {
+  const dir = path.join(path.dirname(testFile), `.tmp-${path.basename(testFile).replace(/\W/g, '_')}`); fs.mkdirSync(dir, { recursive: true }); registerInitializer('postgres', opts.attachTo ? new KeepDatabase(opts.attachTo) : new PostgresInitializer());
   const intents = new Map<string, PaymentIntentLite & { account: string }>(); let n = 0;
   const stripe: StripePort = {
     async createPaymentIntent(account, p) { const id = `pi_${++n}`; intents.set(id, { id, account, status: 'requires_payment_method', amount: p.amount, currency: p.currency, metadata: p.metadata }); return { id, clientSecret: `${id}_secret` }; },
@@ -36,6 +38,7 @@ export function twoMerchantEngine(testFile: string, opts: { limits?: { maxConcur
   let opCtx!: RequestContext; const markIfNew = async (account: string, id: string) => (await raw().query(`insert into oss_processed_event (account, event_id) values ($1, $2) on conflict do nothing returning event_id`, [account, id])).length > 0;
   const CONTROL = 'c'.repeat(43);
   const env = createTestEnvironment(mergeConfig(testConfig, {
+    ...(opts.port ? { apiOptions: { port: opts.port } } : {}),
     dbConnectionOptions: { type: 'postgres', host: process.env.TEST_PG_HOST ?? '127.0.0.1', port: Number(process.env.TEST_PG_PORT ?? 5544), username: 'postgres', password: '', database: 'x' } as never,
     authOptions: { requireVerification: false, tokenMethod: 'bearer', superadminCredentials: { identifier: 'ops', password: 'long-random-pass' } },
     plugins: [ScopedIdentityPlugin, DefaultSearchPlugin.init({ bufferUpdates: false }), DefaultJobQueuePlugin.init({ useDatabaseForBuffer: true, pollInterval: 200 }), DefaultSchedulerPlugin.init(), PackRefillPlugin, CatalogueFieldsPlugin,
@@ -65,8 +68,19 @@ export function twoMerchantEngine(testFile: string, opts: { limits?: { maxConcur
     }
     const op = await fetch(ADMIN_URL, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ query: `mutation{ login(username:"ops", password:"long-random-pass"){ __typename } }` }) }); operatorToken = op.headers.get('vendure-auth-token')!;
   }
+  /** Boots on an attached database whose merchants already exist; logs the named merchants in and registers them in the cell's directory. */
+  async function attach(keys: Who[], merchantRows: Record<string, { storeId: string; account: string; publishableKey: string }>) {
+    await env.server.init({ initialData: {} as any, productsCsvPath: path.join(path.dirname(testFile), '../../proofs/products.csv'), customerCount: 0 });
+    const rcs = env.server.app.get(RequestContextService); const user = await raw().getRepository(User).findOne({ where: { identifier: 'ops' }, relations: ['roles', 'roles.channels'] }); opCtx = await rcs.create({ apiType: 'admin', ...(user ? { user } : {}) });
+    for (const k of keys) {
+      const token = `iso-${k}-token-0123456789`; const email = `owner-${k.toLowerCase()}@example.com`; const password = `Long-merchant-pass-${k}-1`; const ch = (await raw().query(`select id, code from channel where token = $1`, [token]))[0]; const row = merchantRows[k];
+      await merchants.upsert({ storeId: row.storeId, channelId: String(ch.id), account: row.account, publishableKey: row.publishableKey }); const sess = await engineLogin({ url: ADMIN_URL, channelToken: token }, email, password);
+      m[k] = { token, channelId: String(ch.id), channelCode: ch.code, storeId: row.storeId, account: row.account, ownerEmail: email, ownerPassword: password, x: httpExec({ url: ADMIN_URL, channelToken: token }, sess!.token) };
+    }
+    await raw().query(`create table if not exists oss_processed_event (account text not null, event_id text not null, seen_at timestamptz not null default now(), primary key (account, event_id)); create table if not exists oss_cell_state (key text primary key, value jsonb not null, updated_at timestamptz not null default now());`);
+  }
   async function stop() { await env.server.destroy(); fs.rmSync(dir, { recursive: true, force: true }); }
   /** The platform operator (superadmin) on the default channel. */
   const operator = (query: string, variables?: any) => adminRaw(null, operatorToken, query, variables);
-  return { ...env, g, raw, m, start, stop, CONTROL, operatorBearer: () => operatorToken, shop, shopRaw, adminRaw, operator, A, BASE, SHOP_URL, ADMIN_URL, intents, defaultToken: testConfig.defaultChannelToken as string };
+  return { ...env, g, raw, m, start, attach, stop, CONTROL, operatorBearer: () => operatorToken, shop, shopRaw, adminRaw, operator, A, BASE, SHOP_URL, ADMIN_URL, intents, defaultToken: testConfig.defaultChannelToken as string };
 }

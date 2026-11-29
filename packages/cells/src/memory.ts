@@ -31,6 +31,8 @@ export class MemRegistry implements Registry {
   }
   async getMigration(id: string) { const m = this.migrations.get(id); if (!m) throw new Error('unknown migration'); return { ...m }; } async setMigration(id: string, state: MigrationState, cp?: Record<string, unknown>) { const m = this.migrations.get(id)!; m.state = state; if (cp) m.checkpoint = { ...m.checkpoint, ...cp }; }
   async switchStoreCell(id: string) { const m = this.migrations.get(id)!; if (m.state !== 'verified') throw new Error(`migration is ${m.state} and cannot be switched`); const t = this.cells.get(m.toCell)!; if (t.state !== 'active' || !t.healthy) throw new Error('target cell is not active and healthy'); const s = this.stores.get(m.storeId)!; if (s.cellId !== m.fromCell) throw new Error('store is no longer on the cell this migration started from'); s.cellId = m.toCell; m.state = 'switched'; }
+  async addSample(id: string, s: Sample) { (this.sampleList[id] ??= []).push(s); } async addUsage(id: string, at: Date, rows: Omit<UsageRow, 'at'>[]) { (this.usageList[id] ??= []).push(rows.map(r => ({ ...r, at }))); }
+  health: Record<string, boolean[]> = {}; async recordHealth(id: string, name: string, ok: boolean) { (this.health[`${id}/${name}`] ??= []).push(ok); } async recentHealth(id: string, name: string, n: number) { return (this.health[`${id}/${name}`] ?? []).slice(-n).reverse(); }
   async revertStoreCell(id: string) { const m = this.migrations.get(id)!; if (m.state !== 'switched') throw new Error('only a switched migration can be reverted'); this.stores.get(m.storeId)!.cellId = m.fromCell; m.state = 'rolled_back'; }
 }
 
@@ -50,6 +52,8 @@ export class FakeControl implements CellControl {
   private hit(name: string) { if (this.failAt.delete(name)) throw new Error(`injected failure at ${name}`); }
   async probe(c: Cell) { this.probes.push(c.cellId); this.hit(`probe:${c.cellId}`); const down = this.allNotReady || this.notReady.has(c.cellId); return { ready: !down, detail: down ? 'injected: not ready' : undefined, version: this.versionOf(c) }; }
   async registerMerchant(c: Cell, m: { storeId: string }) { this.hit(`register:${c.cellId}`); (this.merchants.get(c.cellId) ?? this.merchants.set(c.cellId, new Set()).get(c.cellId)!).add(m.storeId); }
+  reindexed: string[] = []; async reindex(c: Cell, storeId: string) { this.hit(`reindex:${c.cellId}`); this.reindexed.push(`${c.cellId}/${storeId}`); }
+  metricsByCell = new Map<string, import('./ports.ts').CellMetricsReport>(); async metrics(c: Cell) { this.hit(`metrics:${c.cellId}`); const m = this.metricsByCell.get(c.cellId); if (!m) throw new Error('no metrics'); return m; }
   async setGate(c: Cell, storeId: string, allowed: boolean, reason: string | undefined, source: GateSource, sequence: number) { this.hit(`gate:${c.cellId}:${source}:${allowed ? 'open' : 'close'}`); const k = `${c.cellId}/${storeId}/${source}`; const cur = this.gates.get(k); if (cur && sequence < cur.seq) return; this.gates.set(k, { allowed, reason, seq: sequence }); }
   closed(cell: string, store: string, source?: GateSource) { return [...this.gates].some(([k, v]) => k.startsWith(`${cell}/${store}/`) && (!source || k.endsWith(`/${source}`)) && !v.allowed); }
 }

@@ -22,6 +22,7 @@ export interface Registry {
   addBackup(b: Omit<Backup, 'backupId'>): Promise<Backup>; markRestoreVerified(backupId: string): Promise<void>; backups(cellId: string): Promise<Backup[]>;
   createMigration(storeId: string, from: string, to: string, opId: string): Promise<Migration>; getMigration(id: string): Promise<Migration>; setMigration(id: string, state: MigrationState, checkpoint?: Record<string, unknown>): Promise<void>;
   switchStoreCell(migrationId: string): Promise<void>; revertStoreCell(migrationId: string): Promise<void>;
+  addSample(cellId: string, s: Sample): Promise<void>; addUsage(cellId: string, at: Date, rows: Omit<UsageRow, 'at'>[]): Promise<void>; recordHealth(cellId: string, checkName: string, ok: boolean, detail?: string): Promise<void>; recentHealth(cellId: string, checkName: string, n: number): Promise<boolean[]>;
 }
 
 export interface ProvisionSpec { kind: CellKind; region: string; cellPlan: string; engineVersion: string; name: string }
@@ -39,7 +40,12 @@ export interface CellControl {
   probe(c: Cell): Promise<{ ready: boolean; detail?: string; version?: string }>;
   registerMerchant(c: Cell, m: { storeId: string; channelCode: string; account: string | null; publishableKey: string }): Promise<void>;
   setGate(c: Cell, storeId: string, allowed: boolean, reason: string | undefined, source: GateSource, sequence: number): Promise<void>;
+  /** Rebuild the merchant's search index (derived data is not copied between cells). */
+  reindex(c: Cell, storeId: string): Promise<void>;
+  /** What the cell is carrying and what each merchant on it costs. Reading resets the per-merchant window. */
+  metrics(c: Cell): Promise<CellMetricsReport>;
 }
+export interface CellMetricsReport { at: string; process: { cpuSeconds: number; wallSeconds: number; memoryBytes: number }; db: { connections: number; sizeBytes: number | null }; queue: { pending: number }; latencyP95Ms: number; errorRate: number; windowSeconds: number; merchants: { storeId: string; requests: number; busyMs: number; errors: number; throttled: number }[] }
 export interface MoveReport { ok: boolean; counts: Record<string, { source: number; target: number }>; mismatches: string[] }
 /** Copies ONE merchant's data between two cells. Implemented at SQL level from the isolation classification (services/engine/src/isolation/mover.ts). */
 export interface MerchantMover {

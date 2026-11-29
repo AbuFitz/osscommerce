@@ -15,6 +15,7 @@ import { parseEnv } from './cell/env.ts';
 import { assertCellPlugins, buildCellConfig } from './cell/config.ts';
 import { CellPlugin, vendureWebhookPlatform } from './cell/plugin.ts';
 import { DbGates, DbMerchants, OssMerchant } from './cell/merchants.ts';
+import { applyIdRange, checkIdRange } from './isolation/id-range.ts';
 import { liveStripe } from './cell/stripe-live.ts';
 import { MERCHANT_PERMISSIONS } from './cell/merchant-role.ts';
 import { syncMerchantRoles } from './cell/role-sync.ts';
@@ -74,7 +75,7 @@ function config(): VendureConfig {
     // /health: the process is up (used by the host's restart check, deliberately independent of the database so a database blip does not restart the engine).
     // /ready: the process can reach its database (used by humans and monitors).
     apiOptions: { port: extra.PORT, hostname: '0.0.0.0', trustProxy: 1, csrfPrevention: true,
-      middleware: [{ route: '/health', beforeListen: true, handler: (_q: unknown, r: { json: (b: unknown) => void }) => r.json({ ok: true, cell: env.CELL_ID }) },
+      middleware: [{ route: '/health', beforeListen: true, handler: (_q: unknown, r: { json: (b: unknown) => void }) => r.json({ ok: true, cell: env.CELL_ID, version: process.env.ENGINE_VERSION }) },
         { route: '/ready', beforeListen: true, handler: async (_q: unknown, r: { status: (n: number) => { json: (b: unknown) => void } }) => { try { await sql('select 1'); r.status(200).json({ ready: true }); } catch { r.status(503).json({ ready: false }); } } },
         { route: '/launch-ready', beforeListen: true, handler: async (_q: unknown, r: { status: (n: number) => { json: (b: unknown) => void } }) => {
           let database = false; let checkout = false;
@@ -91,6 +92,7 @@ async function wire(app: { get: <T>(t: any) => T }) {
   conn = app.get(TransactionalConnection); const rcs = app.get<RequestContextService>(RequestContextService);
   const user = await conn.rawConnection.getRepository(User).findOne({ where: { identifier: env.SUPERADMIN_USER }, relations: ['roles', 'roles.channels'] });
   ctx = await rcs.create({ apiType: 'admin', ...(user ? { user } : {}) }); await sql(STATE_DDL); await seedLegacyMerchant();
+  if (env.CELL_ID_RANGE_INDEX != null && env.CELL_ID_RANGE_SIZE != null) { const bad = await checkIdRange({ query: async (q, p) => ({ rows: await sql(q, p ?? []) }) }, { index: env.CELL_ID_RANGE_INDEX, size: env.CELL_ID_RANGE_SIZE }); if (bad.length) throw new Error(`This cell is configured for id range ${env.CELL_ID_RANGE_INDEX} but its database is not inside it: ${bad.slice(0, 3).join('; ')}. Run ids:range first.`); }
 }
 
 async function setup() {
@@ -115,6 +117,9 @@ async function setup() {
   if (cmd === 'migrate:generate') { await generateMigration(config(), { name: process.argv[3] ?? 'change', outputDir: path.join(__dirname, 'migrations') }); process.exit(0); }
   if (cmd === 'migrate:run') { const c = config(); if (env.DATABASE_URL_DIRECT) (c.dbConnectionOptions as { url?: string }).url = env.DATABASE_URL_DIRECT; const ran = await runMigrations(c); console.log(`migrations applied: ${ran.length ? ran.join(', ') : 'none pending'}`); process.exit(0); }
   if (cmd === 'setup') { await setup(); process.exit(0); }
+  if (cmd === 'ids:range') {   // ids:range <index> <size> [--apply]: put this database's id sequences into the cell's range (dry run unless --apply)
+    const { Client } = await import('pg'); const c = new Client({ connectionString: env.DATABASE_URL_DIRECT ?? env.DATABASE_URL }); await c.connect(); const r = await applyIdRange(c, { index: Number(process.argv[3]), size: Number(process.argv[4]) }, process.argv.includes('--apply')); console.log(JSON.stringify(r)); await c.end(); process.exit(r.conflicts.length ? 1 : 0);
+  }
   if (cmd === 'identity:rescope') {   // dry run unless --apply; see src/identity/rescope.ts
     const { DataSource } = await import('typeorm'); const c = config(); const o = c.dbConnectionOptions as any; if (env.DATABASE_URL_DIRECT) o.url = env.DATABASE_URL_DIRECT;
     const ds = await new DataSource({ ...o, entities: [], migrations: [], synchronize: false }).initialize(); const code = (await ds.query('SELECT code FROM channel WHERE token = $1', [env.CHANNEL_TOKEN]))[0]?.code; if (!code) throw new Error('No channel has this cell\'s CHANNEL_TOKEN.');

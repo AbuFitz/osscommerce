@@ -18,6 +18,8 @@ const Base = z.object({
   CELL_KIND: z.enum(['dedicated', 'shared']).default('dedicated'),
   /** Per-merchant protection on a shared cell. Take both from the capacity profile of the load test this cell's plan was measured in; a shared cell will not start in staging or production without them. */
   MERCHANT_MAX_CONCURRENT: z.coerce.number().int().min(1).optional(), MERCHANT_RATE_PER_SECOND: z.coerce.number().positive().optional(),
+  /** This cell's slice of the id space (src/isolation/id-range.ts). Required on shared cells in staging and production, so a merchant can move between cells keeping its ids. */
+  CELL_ID_RANGE_INDEX: z.coerce.number().int().min(0).optional(), CELL_ID_RANGE_SIZE: z.coerce.number().int().min(1).optional(),
   IDENTITY_SCOPING: z.enum(['on', 'off']).default('on'),
   STRIPE_SECRET_KEY: z.string().startsWith('sk_'), STRIPE_WEBHOOK_SECRET: z.string().startsWith('whsec_'),
   /** Legacy single-merchant setting: a dedicated cell registers this merchant at boot. Shared cells leave it unset and register merchants through the signed control route. */
@@ -36,6 +38,8 @@ export function parseEnv(raw: Record<string, string | undefined>): CellEnv {
   if (prodLike && (e.SUPERADMIN_USER === 'superadmin' || e.SUPERADMIN_PASSWORD === 'superadmin')) throw new Error('Default superadmin credentials are not allowed.');
   if (e.APP_ENV === 'production' && e.NEXT_PUBLIC_OSS_DEMO) throw new Error('Demo mode must not be set in production.');
   if (e.CELL_KIND === 'shared' && prodLike && (e.MERCHANT_MAX_CONCURRENT == null || e.MERCHANT_RATE_PER_SECOND == null)) throw new Error('A shared cell needs MERCHANT_MAX_CONCURRENT and MERCHANT_RATE_PER_SECOND (from its measured capacity profile): without them one merchant could take the whole cell.');
+  if (e.CELL_KIND === 'shared' && prodLike && (e.CELL_ID_RANGE_INDEX == null || e.CELL_ID_RANGE_SIZE == null)) throw new Error('A shared cell needs CELL_ID_RANGE_INDEX and CELL_ID_RANGE_SIZE, so merchants can move between cells without renumbering.');
+  if ((e.CELL_ID_RANGE_INDEX == null) !== (e.CELL_ID_RANGE_SIZE == null)) throw new Error('Set both CELL_ID_RANGE_INDEX and CELL_ID_RANGE_SIZE, or neither.');
   if (e.CELL_KIND === 'shared' && e.IDENTITY_SCOPING !== 'on') throw new Error('A shared cell requires IDENTITY_SCOPING=on: without it, one shopper account would be shared by every merchant.');
   return e;
 }
