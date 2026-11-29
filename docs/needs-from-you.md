@@ -33,3 +33,9 @@ Options: (1) **one engine per merchant** (already how a cell is described; no cr
 - When Stripe is set up: one Connect webhook endpoint per **cell** at `/webhooks/stripe` (events from connected accounts). Its signing secret goes in `STRIPE_WEBHOOK_SECRET`; during a rotation keep the old one in `STRIPE_WEBHOOK_SECRET_PREVIOUS`.
 - Each merchant's connected account is registered on its cell through the signed `/control/merchant` route (the control plane will do this during provisioning). Nothing is set per merchant in environment variables on a shared cell.
 - `FEE_BP` is no longer read anywhere and can be deleted from existing Railway services at the next deploy you approve.
+
+## Cells and orchestration (Phase 4)
+- **Approval to run a staging cell fleet** for Phase 5 (two shared cells and one dedicated cell on Railway + Neon, synthetic data only). Nothing has been created.
+- **Load-test results become capacity profiles.** Until a profile exists for an engine version and plan, no shared cell will accept a merchant by design.
+- **Decide the id-range size** (ids per table per cell). Trade-off: more cells versus more rows per cell. Recommendation: decide after Phase 5 measures how many orders and order lines a cell actually reaches.
+- **Per-cell control secrets** (`CONTROL_SECRET`) and database URLs for the mover must live in the platform vault, never in the control-plane database.
