@@ -1,5 +1,6 @@
 // Two merchants on ONE engine. Each has their own channel, role and administrator. Everything here goes over real HTTP with each merchant's own token and channel header,
 // the way the portal and storefronts call it. Cross-merchant attempts must be refused or return nothing, never another store's data.
+import { solo, platformOf } from './test-kit.ts';
 import { test, after, before } from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path'; import fs from 'node:fs';
@@ -33,7 +34,7 @@ const stripe: any = {
 const deps: any = { account: 'acct_1', seen: { markIfNew: async () => true }, orders: { byOrderCode: async () => null, setPaymentState: async () => {}, flagForReview: async () => {} }, checkout: { restrict: async () => {}, allow: async () => {} } };
 const { server, adminClient, shopClient } = createTestEnvironment(mergeConfig(testConfig, {
   authOptions: { requireVerification: false, tokenMethod: 'bearer', superadminCredentials: { identifier: 'ops', password: 'long-random-pass' } },
-  plugins: [DefaultSearchPlugin.init({ bufferUpdates: false }), CatalogueFieldsPlugin, AssetServerPlugin.init({ route: 'assets', assetUploadDir: path.join(dir, 'assets') }), CellPlugin.init({ stripe, sdk: new Stripe('sk_test_x'), account: 'acct_1', webhookSecret: 'whsec_x', storeId: 'store_a', publishableKey: 'pk', checkoutGate: new MemGate(), controlSecret: 'c'.repeat(43), portalUrl: 'https://portal.example' }, deps)],
+  plugins: [DefaultSearchPlugin.init({ bufferUpdates: false }), CatalogueFieldsPlugin, AssetServerPlugin.init({ route: 'assets', assetUploadDir: path.join(dir, 'assets') }), CellPlugin.init({ stripe, sdk: new Stripe('sk_test_x'), ...solo(), controlSecret: 'c'.repeat(43), portalUrl: 'https://portal.example' }, platformOf(deps))],
 }));
 const URL = `http://localhost:${testConfig.apiOptions.port}/${testConfig.apiOptions.adminApiPath}`; const g = (s: string) => parse(s);
 type M = { x: ReturnType<typeof httpExec>; token: string; channelId: string; channelToken: string; adminId: string };

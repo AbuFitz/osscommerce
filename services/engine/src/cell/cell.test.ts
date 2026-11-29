@@ -1,3 +1,4 @@
+import { platformOf } from './test-kit.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { parseEnv } from './env.ts';
@@ -18,7 +19,7 @@ function fakeStripe(over: Partial<PaymentIntentLite> = {}) {
   const calls: any[] = [];
   const s: StripePort = {
     async createPaymentIntent(a, p) { calls.push(['create', a, p]); return { id: 'pi_1', clientSecret: 'cs' }; },
-    async retrievePaymentIntent() { return { id: 'pi_1', status: 'succeeded', amount: 10000, currency: 'gbp', metadata: { orderCode: 'A1' }, ...over }; },
+    async retrievePaymentIntent() { return { id: 'pi_1', status: 'succeeded', amount: 10000, currency: 'gbp', metadata: { orderCode: 'A1', storeId: 'store_a' }, ...over }; },
     async createRefund(a, p) { calls.push(['refund', a, p]); return { id: 're_1', status: 'succeeded' }; },
   };
   return { s, calls };
@@ -27,24 +28,24 @@ const order = { code: 'A1', id: '1', totalWithTaxMinor: 10000, currency: 'GBP' }
 
 test('payments: charge on the merchant account with our fee computed server-side', async () => {
   const { s, calls } = fakeStripe();
-  await createPaymentIntentForOrder({ stripe: s, account: 'acct_1' }, order);
+  await createPaymentIntentForOrder({ stripe: s, account: 'acct_1', storeId: 'store_a' }, order);
   assert.equal(calls[0][1], 'acct_1'); assert.ok(!('applicationFeeAmount' in calls[0][2]), 'no platform fee is set'); assert.equal(calls[0][2].currency, 'gbp');
 });
 test('payments: rejects tiny totals', async () => {
   const { s } = fakeStripe();
-  await assert.rejects(createPaymentIntentForOrder({ stripe: s, account: 'a' }, { ...order, totalWithTaxMinor: 10 }), PaymentError);
+  await assert.rejects(createPaymentIntentForOrder({ stripe: s, account: 'a', storeId: 'store_a' }, { ...order, totalWithTaxMinor: 10 }), PaymentError);
 });
 test('verify: settled when amount, currency, fee and order all match', async () => {
   const { s } = fakeStripe();
-  assert.equal((await verifyPayment({ stripe: s, account: 'a' }, order, 'pi_1')).state, 'Settled');
+  assert.equal((await verifyPayment({ stripe: s, account: 'a', storeId: 'store_a' }, order, 'pi_1')).state, 'Settled');
 });
 test('verify: amount mismatch, wrong order and wrong fee are refused', async () => {
-  const d = (o: Partial<PaymentIntentLite>) => verifyPayment({ stripe: fakeStripe(o).s, account: 'a' }, order, 'pi_1');
+  const d = (o: Partial<PaymentIntentLite>) => verifyPayment({ stripe: fakeStripe(o).s, account: 'a', storeId: 'store_a' }, order, 'pi_1');
   await assert.rejects(d({ amount: 9999 }), /amount/); await assert.rejects(d({ metadata: { orderCode: 'B2' } }), /belong/); await assert.rejects(d({ application_fee_amount: 1 }), /platform fee/);
 });
 test('refund: goes to the right account and is idempotent; there is no platform fee to return', async () => {
   const { s, calls } = fakeStripe();
-  const r = await refundPayment({ stripe: s, account: 'acct_1' }, { paymentIntentId: 'pi_1', chargeMinor: 10000, refundMinor: 5000, refundId: 'r1' });
+  const r = await refundPayment({ stripe: s, account: 'acct_1', storeId: 'store_a' }, { paymentIntentId: 'pi_1', orderCode: 'A1', chargeMinor: 10000, refundMinor: 5000, refundId: 'r1' });
   assert.ok(r.stripeRefundId); assert.equal(calls[0][1], 'acct_1'); assert.equal(calls[0][2].idempotencyKey, 'refund:r1'); assert.ok(!('refundApplicationFee' in calls[0][2]), 'no application fee is refunded because none was taken'); assert.ok(!('feeReturnedMinor' in r));
 });
 
@@ -92,7 +93,7 @@ import express from 'express';
 
 test('webhook route: bad signature 400, valid signed event 200 and applied once', async () => {
   const stripe = new Stripe('sk_test_x'); const secret = 'whsec_test'; const x = deps();
-  const app = express(); app.use('/webhooks/stripe', stripeWebhookMiddleware({ stripe, secret, deps: x.d }));
+  const app = express(); app.use('/webhooks/stripe', stripeWebhookMiddleware({ stripe, secrets: [secret], platform: () => platformOf(x.d) }));
   const srv = http.createServer(app); await new Promise<void>(r => srv.listen(0, r)); const port = (srv.address() as any).port;
   const body = JSON.stringify({ id: 'evt_w1', object: 'event', type: 'payment_intent.succeeded', account: 'acct_1', created: 1, data: { object: { amount: 10000, currency: 'gbp', metadata: { orderCode: 'A1' } } } });
   const post = (sig: string) => fetch(`http://127.0.0.1:${port}/webhooks/stripe`, { method: 'POST', headers: { 'content-type': 'application/json', 'stripe-signature': sig }, body });

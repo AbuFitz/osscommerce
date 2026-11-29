@@ -16,7 +16,8 @@ const Base = z.object({
   /** Merchant-scoped shopper identity (src/identity). 'on' for every shared cell. A cell that already holds shopper accounts must run `identity:rescope --apply` BEFORE this is switched on, or those shoppers cannot sign in. */
   IDENTITY_SCOPING: z.enum(['on', 'off']).default('on'),
   STRIPE_SECRET_KEY: z.string().startsWith('sk_'), STRIPE_WEBHOOK_SECRET: z.string().startsWith('whsec_'),
-  STRIPE_CONNECTED_ACCOUNT_ID: z.string().startsWith('acct_'),
+  /** Legacy single-merchant setting: a dedicated cell registers this merchant at boot. Shared cells leave it unset and register merchants through the signed control route. */
+  STRIPE_CONNECTED_ACCOUNT_ID: z.string().startsWith('acct_').optional(),
   /** Shoppers see "low stock" at or below this many saleable units. */
   LOW_STOCK_AT: z.coerce.number().int().min(0).max(1000).default(5),
   NEXT_PUBLIC_OSS_DEMO: z.string().optional(),

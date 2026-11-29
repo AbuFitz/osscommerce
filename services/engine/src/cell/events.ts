@@ -23,15 +23,17 @@ export class OutboxService implements OnApplicationBootstrap, OnApplicationShutd
   async record(orderId: string | number, toState: string) {
     const order = await this.conn.rawConnection.getRepository(Order).findOne({ where: { id: orderId as any }, relations: ['customer', 'channels', 'lines', 'lines.productVariant', 'surcharges', 'fulfillments'] }); if (!order) return;
     // The customer row holds the merchant-scoped identity; what leaves the engine (email, webhook, consent ledger) must hold the plain address.
-    const code = order.channels?.find(c => c.code !== DEFAULT_CHANNEL_CODE)?.code; if (order.customer && code) order.customer.emailAddress = toPlainFor(code, order.customer.emailAddress) ?? '';
-    const ev = fromOrderState(CellPlugin.options.storeId, order, toState, '1');
+    const channel = order.channels?.find(c => c.code !== DEFAULT_CHANNEL_CODE); const code = channel?.code; if (order.customer && code) order.customer.emailAddress = toPlainFor(code, order.customer.emailAddress) ?? '';
+    // The merchant is the one that owns the order's channel, whatever job or request triggered this: a background sweep over a whole cell attributes every event to its own merchant.
+    const merchant = channel ? await CellPlugin.options.merchants.forChannelOrNull(channel.id) : null; if (!merchant) return;
+    const ev = fromOrderState(merchant.storeId, order, toState, '1');
     if (ev) await this.store.add(ev);
   }
   /** Re-derive events for settled/shipped/cancelled orders that have none. Idempotent: the id is deterministic. */
   async sweep(sinceDays = 7) {
     const since = new Date(Date.now() - sinceDays * 86400_000);
-    const orders = await this.conn.rawConnection.getRepository(Order).createQueryBuilder('o').where('o.state IN (:...s) AND o.updatedAt > :since', { s: ['PaymentSettled', 'Shipped', 'Cancelled'], since }).getMany();
-    let added = 0; for (const o of orders) { const before = await this.store.has(`${CellPlugin.options.storeId}:${o.code}:${o.state}:1`); if (!before) { await this.record(o.id, o.state); added++; } } return added;
+    const orders = await this.conn.rawConnection.getRepository(Order).createQueryBuilder('o').leftJoinAndSelect('o.channels', 'chn').where('o.state IN (:...s) AND o.updatedAt > :since', { s: ['PaymentSettled', 'Shipped', 'Cancelled'], since }).getMany();
+    let added = 0; for (const o of orders) { const ch = o.channels?.find(c => c.code !== DEFAULT_CHANNEL_CODE); const merchant = ch ? await CellPlugin.options.merchants.forChannelOrNull(ch.id) : null; if (!merchant) continue; const before = await this.store.has(`${merchant.storeId}:${o.code}:${o.state}:1`); if (!before) { await this.record(o.id, o.state); added++; } } return added;
   }
   tick(o: NonNullable<typeof CellPlugin.options.outbox>) { const d: DispatcherDeps = { store: this.store, cellId: o.cellId, secret: o.secret, url: o.url, post: o.post, onAlert: o.onAlert }; return flush(d); }
   get outbox() { return this.store; }

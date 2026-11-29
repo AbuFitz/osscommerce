@@ -14,8 +14,9 @@ export function checkoutControlConfig(env: Record<string, string | undefined> = 
   return { url: parsed.toString(), secret };
 }
 
-export async function setCheckoutPaused(config: CheckoutControlConfig, paused: boolean, f: typeof fetch = fetch, now = Date.now()): Promise<MutationResult> {
-  const body = JSON.stringify({ allowed: !paused, reason: paused ? 'merchant_paused' : undefined, sequence: now, source: 'merchant' });
+/** `storeId` is the signed-in merchant's own store, taken from the session by the caller. The cell refuses a pause for a store it does not hold. */
+export async function setCheckoutPaused(config: CheckoutControlConfig, storeId: string, paused: boolean, f: typeof fetch = fetch, now = Date.now()): Promise<MutationResult> {
+  const body = JSON.stringify({ storeId, allowed: !paused, reason: paused ? 'merchant_paused' : undefined, sequence: now, source: 'merchant' });
   const seconds = Math.floor(now / 1000);
   const signature = `t=${seconds},v1=${createHmac('sha256', config.secret).update(`${seconds}.${body}`).digest('hex')}`;
   let response: Response;
@@ -27,8 +28,8 @@ export async function setCheckoutPaused(config: CheckoutControlConfig, paused: b
   return { ok: true, message: paused ? 'Checkout is paused.' : 'Checkout is open.' };
 }
 
-export async function setCheckoutPausedFromEnv(paused: boolean) {
+export async function setCheckoutPausedFromEnv(storeId: string, paused: boolean) {
   const config = checkoutControlConfig();
   if (!config) return { ok: false, message: 'Checkout control is not configured for this store.' };
-  return setCheckoutPaused(config, paused);
+  return setCheckoutPaused(config, storeId, paused);
 }

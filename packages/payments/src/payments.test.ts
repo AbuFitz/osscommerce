@@ -133,3 +133,14 @@ test('live adapter: v2 create/retrieve with includes; falls back to v1 for OAuth
   assert.equal((await c.retrieveAccount('acct_new')).kind, 'v2'); assert.deepEqual(calls[1][2].include, [...V2_INCLUDE]); assert.equal((await c.retrieveAccount('acct_legacy')).kind, 'v1');
   const d = await c.registerPaymentMethodDomain('acct_new', 'shop.example.com'); assert.equal(d.applePay, true); assert.equal(d.link, false); assert.deepEqual(calls.at(-1)[2], { stripeAccount: 'acct_new' });
 });
+
+test('reconciliation is per merchant: one merchant\'s ledger can never make another merchant\'s orders look paid, and the mismatch is reported', () => {
+  const a = new Ledger(), b = new Ledger();
+  a.import([T({ id: 'txn_a', metadata: { orderCode: 'A-1' }, amount: 5000, fee: 100, fee_details: [{ type: 'stripe_fee', amount: 100 }], net: 4900 })]);
+  b.import([T({ id: 'txn_b', metadata: { orderCode: 'B-1' }, amount: 7000, fee: 100, fee_details: [{ type: 'stripe_fee', amount: 100 }], net: 6900 })]);
+  const aOrders = [{ orderCode: 'A-1', paidMinor: 5000, refundedMinor: 0, currency: 'gbp' }];
+  assert.deepEqual(reconcile(aOrders, a.all()), [], 'A\'s orders tie out against A\'s ledger');
+  const wrong = reconcile(aOrders, b.all()).map(d => `${d.type}:${d.orderCode}`).sort();
+  assert.deepEqual(wrong, ['missing_in_ledger:A-1', 'missing_in_orders:B-1'], 'against B\'s ledger nothing ties out, in both directions');
+  assert.equal(a.all().length, 1); assert.equal(b.all().length, 1, 'ledgers never share entries');
+});

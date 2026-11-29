@@ -82,7 +82,8 @@ export class StaffService {
   private async sendLink(ctx: RequestContext, who: { id: string; email: string; name: string; role?: string }, purpose: 'invite' | 'reset') {
     const token = await this.issue(ctx, who.id, purpose); const hours = (purpose === 'invite' ? INVITE_MINUTES : RESET_MINUTES) / 60;
     const by = ctx.activeUserId ? (await this.admins.findOneByUserId(ctx, ctx.activeUserId)) : null; const inviter = by ? `${by.firstName} ${by.lastName}`.trim() : '';
-    await this.outbox.outbox.add({ id: `${CellPlugin.options.storeId}:staff:${purpose}:${hashToken(token).slice(0, 16)}`, storeId: CellPlugin.options.storeId, type: purpose === 'invite' ? 'staff.invited' : 'staff.password_reset', occurredAt: new Date().toISOString(),
+    const { storeId } = await CellPlugin.options.merchants.forChannel(ctx.channelId);         // the merchant is the request's channel
+    await this.outbox.outbox.add({ id: `${storeId}:staff:${purpose}:${hashToken(token).slice(0, 16)}`, storeId, type: purpose === 'invite' ? 'staff.invited' : 'staff.password_reset', occurredAt: new Date().toISOString(),
       subject: {}, recipient: { email: who.email, name: who.name }, consent: { marketing: false },
       data: { name: who.name, role: who.role, invitedBy: inviter && inviter !== PLATFORM_ACTOR ? inviter : undefined, actionUrl: `${this.portal()}/set-password?k=${purpose}&t=${token}`, validHours: hours } });
   }

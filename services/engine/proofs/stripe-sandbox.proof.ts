@@ -51,7 +51,7 @@ const must = (c: unknown, m: string) => { if (!c) throw new Error(m); };
     const reg: AccountRegistry = { accountFor: async sid => (sid === 'store_a' ? state.A : state.B), bind: async () => {}, audit: async () => {} };
     await stage('S3 checkout domain registration on each connected account', async () => { const r = await registerCheckoutDomain({ connect, reg }, 'store_a', 'a-sandbox.example.com'); return `registered ${r.id}; apple=${r.applePay} google=${r.googlePay} link=${r.link}`; });
 
-    const deps = (acct: string) => ({ stripe: cell, account: acct });
+    const deps = (acct: string) => ({ stripe: cell, account: acct, storeId: 'proof_' + acct });
     const pay = async (acct: string, code: string, total: number, pm = 'pm_card_visa') => {
       const pi = await createPaymentIntentForOrder(deps(acct), { code, id: code, totalWithTaxMinor: total, currency: 'GBP' });
       const done = await s.paymentIntents.confirm(pi.id, { payment_method: pm, return_url: 'https://example.com/return' }, { stripeAccount: acct });
@@ -73,8 +73,8 @@ const must = (c: unknown, m: string) => { if (!c) throw new Error(m); };
     });
     const refundIds: string[] = [];
     await stage('S7 refunds: partial then full', async () => {
-      const r1 = await refundPayment(deps(state.A), { paymentIntentId: paidA.pi, chargeMinor: paidA.total, refundMinor: 2500, refundId: `${paidA.code}-r1`, reason: 'requested_by_customer' }); refundIds.push(r1.stripeRefundId);
-      const r2 = await refundPayment(deps(state.A), { paymentIntentId: paidA.pi, chargeMinor: paidA.total, refundMinor: 7500, refundId: `${paidA.code}-r2`, reason: 'requested_by_customer' }); refundIds.push(r2.stripeRefundId);
+      const r1 = await refundPayment(deps(state.A), { paymentIntentId: paidA.pi, orderCode: paidA.code, chargeMinor: paidA.total, refundMinor: 2500, refundId: `${paidA.code}-r1`, reason: 'requested_by_customer' }); refundIds.push(r1.stripeRefundId);
+      const r2 = await refundPayment(deps(state.A), { paymentIntentId: paidA.pi, orderCode: paidA.code, chargeMinor: paidA.total, refundMinor: 7500, refundId: `${paidA.code}-r2`, reason: 'requested_by_customer' }); refundIds.push(r2.stripeRefundId);
       return `refunds ${refundIds.join(', ')}; the processor keeps its fee, there is no platform fee to return`;
     });
     await stage('S8 ledger from authoritative balance transactions reconciles with orders', async () => {

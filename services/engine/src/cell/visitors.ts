@@ -61,7 +61,7 @@ export class VisitorService implements OnApplicationBootstrap, OnApplicationShut
   }
   async track(ctx: RequestContext, i: { kind: string; path: string; referrer?: string; width?: number }, who: { address: string; agent: string }, now = new Date()) {
     if (!(i.kind in FLAG) || BOT.test(who.agent) || !who.agent) return true;                 // a bad or robot request is quietly ignored, never an error a page has to handle
-    const channelId = String(ctx.channelId); const day = today(now); const hash = dailyHash(CellPlugin.options.controlSecret ?? CellPlugin.options.storeId, day, who.address, who.agent, channelId); const kind = i.kind as VisitKind; const path = cleanPath(i.path);
+    const channelId = String(ctx.channelId); const day = today(now); const hash = dailyHash(CellPlugin.options.controlSecret ?? 'oss-cell', day, who.address, who.agent, channelId); const kind = i.kind as VisitKind; const path = cleanPath(i.path);
     const row = await this.visits().findOne({ where: { channelId, day, hash } });
     if (!row) await this.visits().save(this.visits().create({ channelId, day, hash, steps: FLAG[kind], pages: kind === 'page' ? 1 : 0, source: sourceOf(i.referrer), device: deviceOf(i.width) }));
     else { const steps = row.steps | FLAG[kind]; await this.visits().update(row.id, { steps, pages: row.pages + (kind === 'page' ? 1 : 0) }); }

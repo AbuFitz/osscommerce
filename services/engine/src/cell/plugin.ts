@@ -24,9 +24,10 @@ import gql from 'graphql-tag';
 import Stripe from 'stripe';
 import { connectHandler } from './handler.ts';
 import { stripeWebhookMiddleware, WEBHOOK_PATH } from './webhook-route.ts';
-import { controlMiddleware, CONTROL_PATH } from './control-route.ts';
+import { controlMiddleware, merchantAdminMiddleware, CONTROL_PATH, MERCHANT_PATH } from './control-route.ts';
 import type { StripePort } from './stripe-port.ts';
-import type { PaymentState, WebhookDeps } from './webhooks.ts';
+import type { PaymentState, WebhookPlatform } from './webhooks.ts';
+import { OssMerchant, type CheckoutGates, type Merchant, type MerchantDirectory } from './merchants.ts';
 
 /** Independent reasons that may close checkout. One source becoming healthy must never
  * erase another source's restriction (for example, a merchant unpausing while Stripe is restricted). */
@@ -43,22 +44,25 @@ export class MemGate implements CheckoutGate {
   async get() { return { allowed: this.allowed, reason: this.reason }; }
   async set(allowed: boolean, reason?: string, source: CheckoutGateSource = 'payments') { this.states.set(source, { allowed, reason }); }
 }
-export interface CellPluginOptions { stripe: StripePort; sdk: Stripe; account: string; webhookSecret: string; storeId: string; publishableKey: string;
-  checkoutGate?: CheckoutGate; controlSecret?: string; /** Where emailed staff links point: the merchant portal's address. Without it, invitations are refused. */ portalUrl?: string;
+/** Cell-level settings only. Anything specific to one merchant (connected account, publishable key, store id, checkout state) is NOT here: it is resolved per request/event through `merchants` and `gates`. */
+export interface CellPluginOptions { stripe: StripePort; sdk: Stripe; /** Signing secret(s) of the cell's Connect webhook endpoint (platform-level; several only during rotation). */ webhookSecrets: string[];
+  merchants: MerchantDirectory; gates: CheckoutGates; /** Writes merchant settings through the signed control route. Absent: the route is not mounted. */ upsertMerchant?: (b: { storeId: string; channelCode: string; account: string | null; publishableKey: string }) => Promise<void>;
+  controlSecret?: string; /** Where emailed staff links point: the merchant portal's address. Without it, invitations are refused. */ portalUrl?: string;
   outbox?: { cellId: string; secret: string; url: string; post(url: string, init: { body: string; headers: Record<string, string> }): Promise<{ status: number }>; intervalMs?: number; onAlert?: (m: string) => void } }
 
 /** Registers the Connect payment handler and mounts the signed webhook route. Order lookups go through Vendure's own connection. */
 @VendurePlugin({
   imports: [PluginCommonModule],
-  entities: [OssOutbox, OssActivity, OssStaffToken, OssSegment, OssReview, OssTrade, OssVisit, OssPageDay],
+  entities: [OssMerchant, OssOutbox, OssActivity, OssStaffToken, OssSegment, OssReview, OssTrade, OssVisit, OssPageDay],
   providers: [OutboxService, ActivityService, StaffService, PrivacyService, DescriptionGuard, SegmentService, ReviewService, TradeService, VisitorService, CustomerImportService, { provide: APP_INTERCEPTOR, useClass: TenantGuard }, { provide: APP_INTERCEPTOR, useClass: RateLimit }],
   shopApiExtensions: { schema: gql`${print(shopApiExtensions)}\n${print(reviewShopExtensions)}\n${print(visitorShopExtensions)}`, resolvers: [PaymentSessionResolver, ReviewShopResolver, VisitorShopResolver] },
   adminApiExtensions: { schema: gql`${print(stockApiExtensions)}\n${print(staffApiExtensions)}\n${print(privacyApiExtensions)}\n${print(segmentApiExtensions)}\n${print(reviewAdminExtensions)}\n${print(tradeApiExtensions)}\n${print(visitorAdminExtensions)}\n${print(customerImportExtensions)}`, resolvers: [...STOCK_RESOLVERS, StaffResolver, PrivacyResolver, SegmentResolver, ReviewAdminResolver, TradeResolver, VisitorAdminResolver, CustomerImportResolver] },
   configuration: (config) => {
     const o = CellPlugin.options;
-    config.paymentOptions.paymentMethodHandlers.push(connectHandler({ stripe: o.stripe, account: o.account }));
-    config.apiOptions.middleware = [...(config.apiOptions.middleware ?? []), { route: WEBHOOK_PATH, beforeListen: true, handler: stripeWebhookMiddleware({ stripe: o.sdk, secret: o.webhookSecret, deps: CellPlugin.deps }) },
-      ...(o.controlSecret && o.checkoutGate ? [{ route: CONTROL_PATH, beforeListen: true, handler: controlMiddleware({ secret: o.controlSecret, gate: o.checkoutGate }) }] : [])];
+    config.paymentOptions.paymentMethodHandlers.push(connectHandler({ stripe: o.stripe, merchants: o.merchants }));
+    config.apiOptions.middleware = [...(config.apiOptions.middleware ?? []), { route: WEBHOOK_PATH, beforeListen: true, handler: stripeWebhookMiddleware({ stripe: o.sdk, secrets: o.webhookSecrets, platform: () => CellPlugin.webhooks }) },
+      ...(o.controlSecret ? [{ route: CONTROL_PATH, beforeListen: true, handler: controlMiddleware({ secret: o.controlSecret, gates: o.gates, merchants: o.merchants }) }] : []),
+      ...(o.controlSecret && o.upsertMerchant ? [{ route: MERCHANT_PATH, beforeListen: true, handler: merchantAdminMiddleware({ secret: o.controlSecret, upsert: o.upsertMerchant }) }] : [])];
     config.authOptions.customPermissions = [...(config.authOptions.customPermissions ?? []), ManageStaff, ReadActivity];
     config.shippingOptions.shippingCalculators = [...(config.shippingOptions.shippingCalculators ?? []), ...OSS_CALCULATORS];
     config.shippingOptions.shippingEligibilityCheckers = [...(config.shippingOptions.shippingEligibilityCheckers ?? []), deliveryZoneChecker];
@@ -75,22 +79,26 @@ export interface CellPluginOptions { stripe: StripePort; sdk: Stripe; account: s
 })
 export class CellPlugin {
   static options: CellPluginOptions;
-  static deps: WebhookDeps;
-  static init(o: CellPluginOptions, deps: WebhookDeps) { CellPlugin.options = o; CellPlugin.deps = deps; return CellPlugin; }
+  static webhooks: WebhookPlatform;
+  static init(o: CellPluginOptions, webhooks: WebhookPlatform) { CellPlugin.options = o; CellPlugin.webhooks = webhooks; return CellPlugin; }
 }
 
-/** Order adapter backed by Vendure's database. The processed-events table is the cell's own (created by the cell migration). */
-export function vendureWebhookDeps(account: string, conn: () => TransactionalConnection, markIfNew: WebhookDeps['seen']['markIfNew'], checkout: WebhookDeps['checkout'], ctx: () => RequestContext): WebhookDeps {
+/** Webhook adapters backed by Vendure's database, built per merchant. Every order lookup and write is scoped to the merchant's channel, so an event for one merchant can never read or change another merchant's order,
+ *  even if it names that order's code. The processed-events table is the cell's own and is keyed by (connected account, event id). */
+export function vendureWebhookPlatform(p: { merchants: MerchantDirectory; conn: () => TransactionalConnection; markIfNew: WebhookPlatform['seen']['markIfNew']; gates: CheckoutGates; ctx: () => RequestContext }): WebhookPlatform {
   return {
-    account, seen: { markIfNew }, checkout,
-    orders: {
-      async byOrderCode(code) {
-        const o = await conn().getRepository(ctx(), Order).findOne({ where: { code } });
-        if (!o) return null;
-        return { code: o.code, totalWithTaxMinor: o.totalWithTax, currency: o.currencyCode, paymentState: ((o.customFields as any)?.ossPaymentState ?? 'pending') as PaymentState };
-      },
-      async setPaymentState(code, state, detail) { await conn().getRepository(ctx(), Order).update({ code }, { customFields: { ossPaymentState: state, ossPaymentDetail: detail } } as any); },
-      async flagForReview(code, reason) { await conn().getRepository(ctx(), Order).update({ code }, { customFields: { ossReview: reason } } as any); },
+    merchants: p.merchants, seen: { markIfNew: p.markIfNew },
+    depsFor(m: Merchant) {
+      const scoped = (code: string) => p.conn().getRepository(p.ctx(), Order).createQueryBuilder('o').innerJoin('o.channels', 'ch', 'ch.id = :ch', { ch: m.channelId }).where('o.code = :code', { code }).getOne();
+      const gate = p.gates.for(m.storeId);
+      return {
+        checkout: { restrict: r => gate.set(false, r, 'payments'), allow: () => gate.set(true, undefined, 'payments') },
+        orders: {
+          async byOrderCode(code) { const o = await scoped(code); if (!o) return null; return { code: o.code, totalWithTaxMinor: o.totalWithTax, currency: o.currencyCode, paymentState: ((o.customFields as any)?.ossPaymentState ?? 'pending') as PaymentState }; },
+          async setPaymentState(code, state, detail) { const o = await scoped(code); if (o) await p.conn().getRepository(p.ctx(), Order).update(o.id, { customFields: { ossPaymentState: state, ossPaymentDetail: detail } } as any); },
+          async flagForReview(code, reason) { const o = await scoped(code); if (o) await p.conn().getRepository(p.ctx(), Order).update(o.id, { customFields: { ossReview: reason } } as any); },
+        },
+      };
     },
   };
 }

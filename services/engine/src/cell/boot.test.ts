@@ -1,4 +1,5 @@
 import { test, after, before } from 'node:test';
+import { solo, platformOf } from './test-kit.ts';
 import assert from 'node:assert/strict';
 import path from 'node:path'; import fs from 'node:fs';
 import { mergeConfig, EventBus, TransactionalConnection } from '@vendure/core';
@@ -25,8 +26,8 @@ const deps: any = { account: 'acct_1', seen: { markIfNew: async () => true }, or
 const gate = new MemGate(); const CONTROL = 'c'.repeat(43);
 const config = mergeConfig(testConfig, {
   authOptions: { requireVerification: false, tokenMethod: 'bearer', superadminCredentials: { identifier: 'ops', password: 'long-random-pass' } },
-  plugins: [CellPlugin.init({ stripe, sdk: new Stripe('sk_test_x'), account: 'acct_1', webhookSecret: 'whsec_x', storeId: 'store_a', publishableKey: 'pk_test_x', checkoutGate: gate, controlSecret: CONTROL,
-    outbox: { cellId: 'cell_a', secret: 's'.repeat(43), url: 'https://cp/ingest', intervalMs: 3_600_000, post: async (_u, i) => { delivered.push({ body: i.body, sig: i.headers['oss-signature'] }); return { status: 200 }; } } }, deps)],
+  plugins: [CellPlugin.init({ stripe, sdk: new Stripe('sk_test_x'), ...solo(gate), controlSecret: CONTROL,
+    outbox: { cellId: 'cell_a', secret: 's'.repeat(43), url: 'https://cp/ingest', intervalMs: 3_600_000, post: async (_u, i) => { delivered.push({ body: i.body, sig: i.headers['oss-signature'] }); return { status: 200 }; } } }, platformOf(deps))],
 });
 const { server, adminClient, shopClient } = createTestEnvironment(config);
 const initialData: any = { defaultLanguage: 'en', defaultZone: 'UK', countries: [{ name: 'United Kingdom', code: 'GB', zone: 'UK' }], taxRates: [{ name: 'Standard', percentage: 20 }], shippingMethods: [{ name: 'Standard', price: 500 }], paymentMethods: [], collections: [] };

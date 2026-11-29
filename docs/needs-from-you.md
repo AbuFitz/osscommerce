@@ -27,3 +27,9 @@ Options: (1) **one engine per merchant** (already how a cell is described; no cr
 - **Trade pricing:** a percentage off the basket for customers marked as trade (not per-product prices).
 - **Staff access:** four roles (owner, manager, fulfilment, view-only), email invitation with a verified link, no shared passwords.
 - **Account emails** (invitations, resets) always on and sent from the platform, not editable by a store.
+
+
+## Payments on shared cells (Phase 2)
+- When Stripe is set up: one Connect webhook endpoint per **cell** at `/webhooks/stripe` (events from connected accounts). Its signing secret goes in `STRIPE_WEBHOOK_SECRET`; during a rotation keep the old one in `STRIPE_WEBHOOK_SECRET_PREVIOUS`.
+- Each merchant's connected account is registered on its cell through the signed `/control/merchant` route (the control plane will do this during provisioning). Nothing is set per merchant in environment variables on a shared cell.
+- `FEE_BP` is no longer read anywhere and can be deleted from existing Railway services at the next deploy you approve.

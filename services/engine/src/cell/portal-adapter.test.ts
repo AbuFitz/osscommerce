@@ -1,4 +1,5 @@
 // The portal's engine adapter, proven over real HTTP against a real Vendure with the cell plugin: sign in, read, add a product, take a paid order, fulfil and refund.
+import { solo, platformOf } from './test-kit.ts';
 import { test, after, before } from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path'; import fs from 'node:fs';
@@ -23,7 +24,7 @@ const stripe: StripePort = {
 const deps: any = { account: 'acct_1', seen: { markIfNew: async () => true }, orders: { byOrderCode: async () => null, setPaymentState: async () => {}, flagForReview: async () => {} }, checkout: { restrict: async () => {}, allow: async () => {} } };
 const config = mergeConfig(testConfig, {
   authOptions: { requireVerification: false, tokenMethod: 'bearer', superadminCredentials: { identifier: 'owner@example.com', password: 'long-random-pass' } },
-  plugins: [CatalogueFieldsPlugin, CellPlugin.init({ stripe, sdk: new Stripe('sk_test_x'), account: 'acct_1', webhookSecret: 'whsec_x', storeId: 'store_a', publishableKey: 'pk_test_x', checkoutGate: new MemGate(), controlSecret: 'c'.repeat(43) }, deps)],
+  plugins: [CatalogueFieldsPlugin, CellPlugin.init({ stripe, sdk: new Stripe('sk_test_x'), ...solo(), controlSecret: 'c'.repeat(43) }, platformOf(deps))],
 });
 const { server, adminClient, shopClient } = createTestEnvironment(config);
 const URL = `http://localhost:${testConfig.apiOptions.port}/${testConfig.apiOptions.adminApiPath}`; const g = (s: string) => parse(s);

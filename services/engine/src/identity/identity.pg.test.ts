@@ -1,4 +1,5 @@
 import { test, after, before } from 'node:test';
+import { solo, platformOf } from '../cell/test-kit.ts';
 import assert from 'node:assert/strict';
 import path from 'node:path'; import fs from 'node:fs';
 import { mergeConfig, DefaultSearchPlugin } from '@vendure/core';
@@ -27,7 +28,7 @@ const deps: any = { account: 'acct_1', seen: { markIfNew: async () => true }, or
 const { server, adminClient, shopClient } = createTestEnvironment(mergeConfig(testConfig, {
   dbConnectionOptions: { type: 'postgres', host: process.env.TEST_PG_HOST ?? '127.0.0.1', port: Number(process.env.TEST_PG_PORT ?? 5544), username: 'postgres', password: '', database: 'x' } as never,
   authOptions: { requireVerification: true, tokenMethod: 'bearer', superadminCredentials: { identifier: 'ops', password: 'long-random-pass' } },
-  plugins: [ScopedIdentityPlugin, DefaultSearchPlugin.init({ bufferUpdates: false }), CatalogueFieldsPlugin, AssetServerPlugin.init({ route: 'assets', assetUploadDir: path.join(dir, 'assets') }), CellPlugin.init({ stripe, sdk: new Stripe('sk_test_x'), account: 'acct_1', webhookSecret: 'whsec_x', storeId: 'store_a', publishableKey: 'pk', checkoutGate: new MemGate(), controlSecret: 'c'.repeat(43), portalUrl: 'https://portal.example' }, deps)],
+  plugins: [ScopedIdentityPlugin, DefaultSearchPlugin.init({ bufferUpdates: false }), CatalogueFieldsPlugin, AssetServerPlugin.init({ route: 'assets', assetUploadDir: path.join(dir, 'assets') }), CellPlugin.init({ stripe, sdk: new Stripe('sk_test_x'), ...solo(), controlSecret: 'c'.repeat(43), portalUrl: 'https://portal.example' }, platformOf(deps))],
 }));
 
 import { IdentityUniqueness1796000000000 } from '../migrations/1796000000000-identity-uniqueness.ts'; import { OutboxService } from '../cell/events.ts';
