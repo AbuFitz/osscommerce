@@ -25,7 +25,7 @@ export interface Registry {
   addSample(cellId: string, s: Sample): Promise<void>; addUsage(cellId: string, at: Date, rows: Omit<UsageRow, 'at'>[]): Promise<void>; recordHealth(cellId: string, checkName: string, ok: boolean, detail?: string): Promise<void>; recentHealth(cellId: string, checkName: string, n: number): Promise<boolean[]>;
 }
 
-export interface ProvisionSpec { kind: CellKind; region: string; cellPlan: string; engineVersion: string; name: string }
+export interface ProvisionSpec { kind: CellKind; region: string; cellPlan: string; engineVersion: string; name: string; /** Which slice of the id space this cell allocates from. A restore keeps the range of the cell it was restored from. */ idRangeIndex: number }
 /** The platform's infrastructure (Railway services, Neon databases). The adapters are NOT enabled without explicit approval; see docs/architecture/cell-orchestration.md. */
 export interface CellInfra {
   provisionCell(s: ProvisionSpec): Promise<{ cellId: string; url: string; channelToken: string; databaseRef: string }>;

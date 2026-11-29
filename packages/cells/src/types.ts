@@ -5,7 +5,7 @@ export type MerchantClass = 'idle' | 'normal' | 'peak';
 
 export type CellKind = 'shared' | 'dedicated';
 export type CellState = 'provisioning' | 'active' | 'draining' | 'suspended' | 'retired' | 'failed';
-export interface Cell { cellId: string; url: string; channelToken: string; kind: CellKind; state: CellState; healthy: boolean; region?: string; engineVersion?: string; cellPlan: string; databaseRef?: string; acceptsNewMerchants: boolean }
+export interface Cell { cellId: string; url: string; channelToken: string; kind: CellKind; state: CellState; healthy: boolean; region?: string; engineVersion?: string; cellPlan: string; databaseRef?: string; acceptsNewMerchants: boolean; /** This cell's slice of the id space; unique among live cells. */ idRangeIndex?: number }
 
 /** Measured, with provenance. `thresholds` are saturation points found by load test; `safetyMargin` is applied on top. There are no default values anywhere. */
 export interface CapacityProfile {

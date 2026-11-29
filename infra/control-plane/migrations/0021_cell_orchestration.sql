@@ -12,7 +12,9 @@ alter table cp.cells
   add column cell_plan text not null default 'standard',
   add column database_ref text,                                          -- opaque reference to the database (for example a Neon branch id); never a connection string
   add column accepts_new_merchants boolean not null default false,       -- explicit: a cell takes new merchants only when an operator or the allocator has said so
+  add column id_range_index integer check (id_range_index >= 0),         -- this cell's slice of the 32-bit id space (services/engine/src/isolation/id-range.ts): ids are unique across live cells so a merchant keeps its ids when it moves
   add column created_at timestamptz not null default now();
+create unique index cells_live_id_range on cp.cells (id_range_index) where id_range_index is not null and state in ('provisioning','active','draining','suspended');
 
 -- One merchant per dedicated cell, and no new merchant on a cell that is not active. Capacity on shared cells is governed by measured load (the allocator), not by a count here.
 create function cp.enforce_cell_assignment() returns trigger language plpgsql as $$

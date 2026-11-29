@@ -13,7 +13,7 @@ export class PgRegistry implements Registry {
   close() { return this.pool.end(); }
   /** One connection per statement with the role set first: nothing runs as the connecting (owner) role. */
   private q = async (text: string, values: unknown[] = []) => { const c = await this.pool.connect(); try { await c.query(`set role ${this.role}`); return await c.query(text, values); } finally { try { await c.query('reset role'); } finally { c.release(); } } };
-  private cellOf = (r: any): Cell => ({ cellId: r.cell_id, url: r.url, channelToken: r.channel_token, kind: r.kind, state: r.state, healthy: r.healthy, region: r.region ?? undefined, engineVersion: r.engine_version ?? undefined, cellPlan: r.cell_plan, databaseRef: r.database_ref ?? undefined, acceptsNewMerchants: r.accepts_new_merchants });
+  private cellOf = (r: any): Cell => ({ cellId: r.cell_id, url: r.url, channelToken: r.channel_token, kind: r.kind, state: r.state, healthy: r.healthy, region: r.region ?? undefined, engineVersion: r.engine_version ?? undefined, cellPlan: r.cell_plan, databaseRef: r.database_ref ?? undefined, acceptsNewMerchants: r.accepts_new_merchants, idRangeIndex: r.id_range_index ?? undefined });
   private opOf = (r: any): Operation => ({ opId: r.op_id, kind: r.kind, state: r.state, key: r.idempotency_key, cellId: r.cell_id ?? undefined, storeId: r.store_id ?? undefined, params: r.params, steps: r.steps, error: r.error ?? undefined, requestedBy: r.requested_by });
 
   async beginOperation(kind: OpKind, key: string, a: { cellId?: string; storeId?: string; params?: Record<string, unknown>; requestedBy: string }) {
@@ -29,9 +29,9 @@ export class PgRegistry implements Registry {
   async getCell(id: string) { const r = (await this.q(`select * from cp.cells where cell_id = $1`, [id])).rows[0]; return r ? this.cellOf(r) : null; }
   async listCells() { return (await this.q(`select * from cp.cells order by cell_id`)).rows.map(this.cellOf); }
   async saveCell(c: Cell) {
-    await this.q(`insert into cp.cells (cell_id, url, channel_token, mode, kind, state, healthy, region, engine_version, cell_plan, database_ref, accepts_new_merchants) values ($1,$2,$3,'live',$4,$5,$6,$7,$8,$9,$10,$11)
-      on conflict (cell_id) do update set url=excluded.url, channel_token=excluded.channel_token, kind=excluded.kind, state=excluded.state, healthy=excluded.healthy, region=excluded.region, engine_version=excluded.engine_version, cell_plan=excluded.cell_plan, database_ref=excluded.database_ref, accepts_new_merchants=excluded.accepts_new_merchants`,
-      [c.cellId, c.url, c.channelToken, c.kind, c.state, c.healthy, c.region ?? null, c.engineVersion ?? null, c.cellPlan, c.databaseRef ?? null, c.acceptsNewMerchants]);
+    await this.q(`insert into cp.cells (cell_id, url, channel_token, mode, kind, state, healthy, region, engine_version, cell_plan, database_ref, accepts_new_merchants, id_range_index) values ($1,$2,$3,'live',$4,$5,$6,$7,$8,$9,$10,$11,$12)
+      on conflict (cell_id) do update set url=excluded.url, channel_token=excluded.channel_token, kind=excluded.kind, state=excluded.state, healthy=excluded.healthy, region=excluded.region, engine_version=excluded.engine_version, cell_plan=excluded.cell_plan, database_ref=excluded.database_ref, accepts_new_merchants=excluded.accepts_new_merchants, id_range_index=excluded.id_range_index`,
+      [c.cellId, c.url, c.channelToken, c.kind, c.state, c.healthy, c.region ?? null, c.engineVersion ?? null, c.cellPlan, c.databaseRef ?? null, c.acceptsNewMerchants, c.idRangeIndex ?? null]);
   }
   async patchCell(id: string, p: Partial<Pick<Cell, 'state' | 'healthy' | 'acceptsNewMerchants' | 'engineVersion'>>) {
     const col = { state: 'state', healthy: 'healthy', acceptsNewMerchants: 'accepts_new_merchants', engineVersion: 'engine_version' } as const; const keys = Object.keys(p) as (keyof typeof col)[]; if (!keys.length) return;

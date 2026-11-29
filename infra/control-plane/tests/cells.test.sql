@@ -8,6 +8,10 @@ insert into cp.cells(cell_id,url,channel_token,mode,kind,state,accepts_new_merch
 do $$ begin
   -- shared cells take many merchants; the database imposes no merchant count (capacity is measured, not assumed)
   for i in 1..40 loop insert into cp.stores(store_id,organisation_id,cell_id,region,lifecycle) values ('t_s'||i,'org','t_shared','eu-west-london','ready'); end loop;
+  -- two live cells can never share an id range; a retired cell gives its range back
+  update cp.cells set id_range_index = 7 where cell_id = 't_shared';
+  begin update cp.cells set id_range_index = 7 where cell_id = 't_dedicated'; raise exception 'two live cells share an id range'; exception when unique_violation then null; end;
+  update cp.cells set id_range_index = 7, state = 'retired' where cell_id = 't_retired'; update cp.cells set id_range_index = null where cell_id = 't_retired';
   -- a dedicated cell takes exactly one
   insert into cp.stores(store_id,organisation_id,cell_id,region,lifecycle) values ('t_d1','org','t_dedicated','eu-west-london','ready');
   begin insert into cp.stores(store_id,organisation_id,cell_id,region,lifecycle) values ('t_d2','org','t_dedicated','eu-west-london','ready'); raise exception 'second merchant on a dedicated cell was accepted'; exception when check_violation then null; end;

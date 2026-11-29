@@ -27,7 +27,7 @@ void control;
 
 test('a merchant migration over the real tables: routing moves in one transaction, the old cell keeps the data, and the operation log shows every step', T, async () => {
   const r = await o.migrateStore(mig('m1', 'B')); assert.equal(r.state, 'succeeded', r.error); assert.equal((await reg.getStore(id('s1')))!.cellId, id('B'));
-  assert.deepEqual((await reg.getOperation(r.opId)).steps.filter(s => !s.startsWith('backup')), ['register-target', 'freeze-source', 'copy', 'verify', 'switch', 'open-target', 'complete']);
+  assert.deepEqual((await reg.getOperation(r.opId)).steps.filter(s => !s.startsWith('backup')), ['freeze-source', 'copy', 'register-target', 'verify', 'switch', 'reindex-target', 'open-target', 'complete']);
   const route = (await admin.query(`select cell_id from cp.route_store($1)`, [id('s1')])).rows[0]; assert.equal(route.cell_id, id('B'));
   assert.equal((await admin.query(`select state from cp.store_migrations where store_id = $1`, [id('s1')])).rows[0].state, 'completed'); assert.ok(mover.rows(id('A'), id('s1')));
 });

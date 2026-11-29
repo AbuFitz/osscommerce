@@ -9,6 +9,7 @@ export interface Limits { maxConcurrent: number; ratePerSecond: number }
 export interface Usage { requests: number; busyMs: number; errors: number; throttled: number }
 const empty = (): Usage => ({ requests: 0, busyMs: 0, errors: 0, throttled: 0 });
 
+const REJECTED = JSON.stringify({ errors: [{ message: 'This store is receiving too many requests. Please try again in a moment.', extensions: { code: 'THROTTLED' } }] }); const REJECTED_LENGTH = String(Buffer.byteLength(REJECTED));
 export class Bulkhead {
   private per = new Map<string, { inflight: number; tokens: number; last: number; usage: Usage }>(); private durations: number[] = []; private total = { requests: 0, errors: 0 }; private since: number;
   constructor(readonly limits: Limits, private now: () => number = Date.now) { if (!(limits.maxConcurrent >= 1) || !(limits.ratePerSecond > 0)) throw new Error('Bulkhead limits must be positive; take them from the capacity profile.'); this.since = now(); }
@@ -34,7 +35,8 @@ export function bulkheadMiddleware(b: Bulkhead, o: { header?: string; exemptToke
   return (req: Request, res: Response, next: NextFunction) => {
     const key = String(req.headers[header] ?? ''); if (!key || exempt.has(key)) return next();
     const a = b.admit(key);
-    if (!a.ok) { res.setHeader('Retry-After', '1'); res.status(a.reason === 'rate' ? 429 : 503).json({ errors: [{ message: 'This store is receiving too many requests. Please try again in a moment.', extensions: { code: 'THROTTLED' } }] }); return; }
+    // A rejection must cost as little as possible: it is the path a flood takes. Pre-serialised body, no framework helpers, connection closed.
+    if (!a.ok) { res.writeHead(a.reason === 'rate' ? 429 : 503, { 'content-type': 'application/json', 'content-length': REJECTED_LENGTH, 'retry-after': '1', connection: 'close' }); res.end(REJECTED); return; }
     const started = Date.now(); let done = false; const finish = () => { if (done) return; done = true; a.release(res.statusCode, Date.now() - started); };
     res.on('finish', finish); res.on('close', finish); next();
   };

@@ -4,7 +4,9 @@ import type { Cell, MerchantClass } from './types.ts';
 import type { CellControl, CellInfra, GateEvidence, GateSource, MerchantMover, Migration, Operation, Registry } from './ports.ts';
 
 export class OrchestrationError extends Error { constructor(message: string, readonly code: string) { super(message); } }
-export interface Deps { reg: Registry; infra: CellInfra; control: CellControl; mover: MerchantMover; now?: () => Date; seq?: () => number }
+export interface Deps { reg: Registry; infra: CellInfra; control: CellControl; mover: MerchantMover; now?: () => Date; seq?: () => number;
+  /** Creates the merchant's channel and its platform-side records on the chosen cell (the operator-side store provisioning). It runs after the cell is chosen and before the merchant is registered, and must be idempotent. */
+  prepare?: (cell: Cell, m: { storeId: string; channelCode: string }) => Promise<void> }
 
 /**
  * Cell lifecycle as durable, resumable operations. Every public method is idempotent on its key: a retry returns the same outcome, and a run that crashed resumes from its step log instead of repeating work.
@@ -31,9 +33,11 @@ export class Orchestrator {
   /** Creates a cell. It is registered as `provisioning`, probed, and only then made `active`. It does NOT accept merchants until it has a capacity profile and an operator or the allocator opens it. */
   async provisionCell(r: { key: string; by: string; kind: Cell['kind']; region: string; cellPlan: string; engineVersion: string; name: string }): Promise<Operation> {
     const op = await this.d.reg.beginOperation('provision', r.key, { params: r, requestedBy: r.by }); let created: string | undefined;
+    // the next id range no live cell holds, chosen once and remembered in the operation so a resumed run keeps it
+    const range = Number((await this.d.reg.getOperation(op.opId)).params.idRangeIndex ?? ((await this.d.reg.listCells()).filter(c => c.state !== 'retired' && c.state !== 'failed').reduce((m, c) => Math.max(m, c.idRangeIndex ?? 0), 0) + 1)); await this.d.reg.recordStepParam?.(op.opId, 'idRangeIndex', range);
     return this.run(op, async () => {
-      const c = await this.step(op, 'infra', async () => { const x = await this.d.infra.provisionCell({ kind: r.kind, region: r.region, cellPlan: r.cellPlan, engineVersion: r.engineVersion, name: r.name }); created = x.cellId; return x; });
-      if (c) await this.d.reg.saveCell({ cellId: c.cellId, url: c.url, channelToken: c.channelToken, kind: r.kind, state: 'provisioning', healthy: false, region: r.region, engineVersion: r.engineVersion, cellPlan: r.cellPlan, databaseRef: c.databaseRef, acceptsNewMerchants: false });
+      const c = await this.step(op, 'infra', async () => { const x = await this.d.infra.provisionCell({ kind: r.kind, region: r.region, cellPlan: r.cellPlan, engineVersion: r.engineVersion, name: r.name, idRangeIndex: range }); created = x.cellId; return x; });
+      if (c) await this.d.reg.saveCell({ cellId: c.cellId, url: c.url, channelToken: c.channelToken, kind: r.kind, state: 'provisioning', healthy: false, region: r.region, engineVersion: r.engineVersion, cellPlan: r.cellPlan, databaseRef: c.databaseRef, acceptsNewMerchants: false, idRangeIndex: range });
       const cellId = c?.cellId ?? (await this.d.reg.getOperation(op.opId)).cellId; if (!cellId) throw new OrchestrationError('provision step recorded without a cell', 'inconsistent');
       await this.d.reg.recordStepCell?.(op.opId, cellId);
       const cell = await this.mustCell(cellId); const p = await this.d.control.probe(cell); if (!p.ready) throw new OrchestrationError(`new cell is not ready: ${p.detail ?? 'no detail'}`, 'not_ready');
@@ -67,6 +71,7 @@ export class Orchestrator {
         await this.d.reg.patchCell(cellId, { acceptsNewMerchants: true });         // a freshly provisioned cell for this merchant; shared ones are opened to more only after measurement (openCell)
       }
       if (!cellId) throw new OrchestrationError('no cell chosen', 'inconsistent'); const cell = await this.mustCell(cellId); registeredOn = cell;
+      if (this.d.prepare) await this.step(op, 'prepare', () => this.d.prepare!(cell, { storeId: r.storeId, channelCode: r.channelCode }));
       await this.step(op, 'register', () => this.d.control.registerMerchant(cell, { storeId: r.storeId, channelCode: r.channelCode, account: r.account, publishableKey: r.publishableKey }));
       await this.step(op, 'assign', () => this.d.reg.assignStore(r.storeId, cellId!));
     }, async () => { /* routing is assigned last, so before that nothing points at the cell; the merchant row on the engine is inert without routing */ void registeredOn; });
@@ -103,8 +108,8 @@ export class Orchestrator {
     const src = await this.mustCell(r.cellId); const bk = (await this.d.reg.backups(r.cellId)).find(b => b.backupId === r.backupId); if (!bk) throw new OrchestrationError('unknown backup for this cell', 'unknown_backup');
     const op = await this.d.reg.beginOperation('restore', r.key, { cellId: r.cellId, params: { backupId: r.backupId }, requestedBy: r.by }); let made: string | undefined;
     return this.run(op, async () => {
-      const t = await this.step(op, 'restore', async () => { const x = await this.d.infra.restore(bk.ref, { kind: src.kind, region: src.region ?? '', cellPlan: src.cellPlan, engineVersion: src.engineVersion ?? '', name: r.name }); made = x.cellId; return x; });
-      if (t) await this.d.reg.saveCell({ cellId: t.cellId, url: t.url, channelToken: t.channelToken, kind: src.kind, state: 'provisioning', healthy: false, region: src.region, engineVersion: src.engineVersion, cellPlan: src.cellPlan, databaseRef: t.databaseRef, acceptsNewMerchants: false });
+      const t = await this.step(op, 'restore', async () => { const x = await this.d.infra.restore(bk.ref, { kind: src.kind, region: src.region ?? '', cellPlan: src.cellPlan, engineVersion: src.engineVersion ?? '', name: r.name, idRangeIndex: src.idRangeIndex ?? 0 }); made = x.cellId; return x; });
+      if (t) await this.d.reg.saveCell({ cellId: t.cellId, url: t.url, channelToken: t.channelToken, kind: src.kind, state: 'provisioning', healthy: false, region: src.region, engineVersion: src.engineVersion, cellPlan: src.cellPlan, databaseRef: t.databaseRef, acceptsNewMerchants: false, idRangeIndex: src.idRangeIndex });
       const id = t?.cellId ?? made; if (!id) throw new OrchestrationError('restore recorded without a cell', 'inconsistent');
       const probe = await this.d.control.probe(await this.mustCell(id)); if (!probe.ready) throw new OrchestrationError(`restored cell did not become ready: ${probe.detail ?? ''}`, 'restore_not_ready');
       await this.d.reg.markRestoreVerified(r.backupId);
