@@ -97,7 +97,8 @@ async function wire(app: { get: <T>(t: any) => T }) {
 
 async function setup() {
   const email = process.env.MERCHANT_EMAIL, password = process.env.MERCHANT_PASSWORD, first = process.env.MERCHANT_FIRST_NAME ?? 'Store', last = process.env.MERCHANT_LAST_NAME ?? 'Owner';
-  if (!email || !password || password.length < 12) throw new Error('setup needs MERCHANT_EMAIL and MERCHANT_PASSWORD (12 characters or more).');
+  const shared = env.CELL_KIND === 'shared';                      // a shared cell's default channel is the platform's: no merchant owner is made on it, merchants are provisioned per channel
+  if (!shared && (!email || !password || password.length < 12)) throw new Error('setup needs MERCHANT_EMAIL and MERCHANT_PASSWORD (12 characters or more).');
   const probe = await bootstrap(config()); const fresh = (await probe.get(TransactionalConnection).rawConnection.query(`select count(*)::int n from zone`))[0].n === 0; await probe.close();
   const app = !fresh ? await bootstrap(config()) : await populate(() => bootstrap(config()), { defaultLanguage: LanguageCode.en, defaultZone: 'UK', countries: [{ name: 'United Kingdom', code: 'GB', zone: 'UK' }], taxRates: [{ name: 'Standard', percentage: 20 }, { name: 'Reduced', percentage: 5 }, { name: 'Zero', percentage: 0 }], shippingMethods: [{ name: 'Standard delivery', price: 495 }], paymentMethods: [], collections: [] } as any);
   await wire(app); const channel = await app.get(ChannelService).getDefaultChannel(ctx);
@@ -105,10 +106,11 @@ async function setup() {
   // Tax categories are global to the engine: the platform creates them once here; merchants can only read them.
   const tc = app.get(TaxCategoryService); const cats = await tc.findAll(ctx); for (const name of Object.values(TAX_CATEGORY_NAME)) if (!cats.items.some(t => t.name === name)) await tc.create(ctx, { name });
   const pm = app.get(PaymentMethodService); if (!(await pm.findAll(ctx)).items.some(m => m.code === 'stripe-connect')) await pm.create(ctx, { code: 'stripe-connect', enabled: true, handler: { code: 'stripe-connect', arguments: [] }, translations: [{ languageCode: LanguageCode.en, name: 'Card' }] });
+  if (shared) { console.log(`setup complete (shared cell): platform data only, no merchant on channel ${channel.code}`); await app.close(); return; }
   const roles = app.get(RoleService); let role = (await roles.findAll(ctx)).items.find(r => r.code === 'merchant-owner');
   if (!role) role = await roles.create(ctx, { code: 'merchant-owner', description: 'Store owner', permissions: MERCHANT_PERMISSIONS, channelIds: [channel.id] });
   const admins = app.get(AdministratorService); const have = (await admins.findAll(ctx, { filter: { emailAddress: { eq: email } } })).items[0];
-  if (!have) { const a = await admins.create(ctx, { emailAddress: email, firstName: first, lastName: last, password, roleIds: [role.id] }); if (isGraphQlErrorResult(a)) throw new Error('Could not create the merchant administrator.'); }
+  if (!have) { const a = await admins.create(ctx, { emailAddress: email!, firstName: first, lastName: last, password: password!, roleIds: [role.id] }); if (isGraphQlErrorResult(a)) throw new Error('Could not create the merchant administrator.'); }
   console.log(`setup complete: channel ${channel.code}, merchant ${email}${have ? ' (already existed)' : ''}`); await app.close();
 }
 

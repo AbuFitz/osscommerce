@@ -26,6 +26,11 @@ test('applying a range moves every id sequence into it; ids come out inside the 
   assert.notEqual(ida, idb, 'two cells can never allocate the same id, so a merchant can move between them keeping its ids');
   await assert.rejects(a.query(`select setval(pg_get_serial_sequence('tag','id'), 2001)`), /out of bounds|reached/i, 'a sequence cannot be pushed past its range');
 });
+test('applying the range again on a cell that already holds data does not rewind any sequence', async () => {
+  const c = dbs[0]; await c.query(`delete from tag`); const a = (await c.query(`insert into tag (value) values ('first') returning id`)).rows[0].id; const b = (await c.query(`insert into tag (value) values ('second') returning id`)).rows[0].id;
+  const r = await applyIdRange(c, { index: 1, size: 1000 }, true); assert.deepEqual(r.conflicts, []); const next = (await c.query(`insert into tag (value) values ('third') returning id`)).rows[0].id;
+  assert.ok(next > b && next > a, `the third id (${next}) comes after the existing ones (${a}, ${b}); a re-run must not reuse ids`); await c.query(`delete from tag`);
+});
 test('a cell that already holds ids outside the range refuses it, and the boot check names what is wrong', async () => {
   const c = dbs[0]; await c.query(`delete from tag`); await c.query(`insert into tag (id, value) values (5, 'low')`); const r = await applyIdRange(c, { index: 1, size: 1000 }, true); assert.ok(r.conflicts.some(x => /tag holds ids 5\.\.5/.test(x)), r.conflicts.join(';'));
   assert.ok((await checkIdRange(c, { index: 1, size: 1000 })).some(x => /tag: holds ids/.test(x))); await c.query(`delete from tag where id = 5`);

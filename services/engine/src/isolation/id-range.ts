@@ -17,10 +17,11 @@ async function serials(db: Client) { return (await db.query(`select c.relname t,
 
 /** Moves every id sequence into the cell's range. Refuses if any table already holds ids outside it, unless the table is empty. Dry run unless `apply`. */
 export async function applyIdRange(db: Client, r: IdRange, apply: boolean): Promise<{ sequences: number; conflicts: string[] }> {
-  assertRangeFits(r); const { lo, hi } = rangeOf(r); const conflicts: string[] = []; const todo: { seq: string }[] = [];
-  for (const s of await serials(db)) { const row = (await db.query(`select min(id) lo, max(id) hi from "${s.t}"`)).rows[0]; if (row.lo != null && (row.lo < lo || row.hi > hi)) conflicts.push(`${s.t} holds ids ${row.lo}..${row.hi}, outside ${lo}..${hi}`); else todo.push({ seq: s.seq }); }
+  assertRangeFits(r); const { lo, hi } = rangeOf(r); const conflicts: string[] = []; const todo: { seq: string; empty: boolean }[] = [];
+  for (const s of await serials(db)) { const row = (await db.query(`select min(id) lo, max(id) hi from "${s.t}"`)).rows[0]; if (row.lo != null && (row.lo < lo || row.hi > hi)) conflicts.push(`${s.t} holds ids ${row.lo}..${row.hi}, outside ${lo}..${hi}`); else todo.push({ seq: s.seq, empty: row.lo == null }); }
   if (conflicts.length || !apply) return { sequences: todo.length, conflicts };
-  await db.query('begin'); try { for (const s of todo) { await db.query(`alter sequence ${s.seq} as integer start with ${lo} minvalue ${lo} maxvalue ${hi} restart with ${lo}`); } await db.query('commit'); } catch (e) { await db.query('rollback'); throw e; }
+  await db.query('begin'); try { for (const s of todo) { // Re-running on a cell that already holds data must NEVER rewind a sequence: only an empty table is restarted at the bottom of the range.
+      await db.query(`alter sequence ${s.seq} as integer start with ${lo} minvalue ${lo} maxvalue ${hi}${s.empty ? ` restart with ${lo}` : ''}`); } await db.query('commit'); } catch (e) { await db.query('rollback'); throw e; }
   return { sequences: todo.length, conflicts };
 }
 /** Boot check: a cell configured with a range must really be inside it, on every table and every sequence. */
